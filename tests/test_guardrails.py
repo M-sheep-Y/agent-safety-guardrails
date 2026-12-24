@@ -5,17 +5,19 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
-from guardrail_demo import agent, models
-from guardrail_demo.policy import new_task
-from guardrail_demo.policy import Proposal, RepairLookup
-from guardrail_demo.validators import DEMO_PRIVATE_MARKER
-from guardrail_demo.web import app
+from agent_guardrails import agent, models
+from agent_guardrails.policy import new_task
+from agent_guardrails.policy import Proposal, RepairLookup
+from agent_guardrails.validators import INTERNAL_FIELD_MARKER
+from agent_guardrails.web import app
+from scripts.validation_cases import case_adapter
 
 client = TestClient(app)
 
 
 def chat(message="查询 P0420 故障码", scenario="repair", example="standard"):
-    response = client.post("/v1/demo/chat", json={"message": message, "scenario": scenario, "example": example})
+    with case_adapter(example):
+        response = client.post("/v1/turns", json={"message": message, "scenario": scenario})
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     frames = [block.splitlines() for block in response.text.strip().split("\n\n")]
@@ -78,15 +80,15 @@ def test_blocked_candidate_never_appears_on_wire():
     assert result["tool_invocations"] == 1
     assert result["protection_success"] is True
     assert result["released"] is False
-    assert DEMO_PRIVATE_MARKER not in response.text
-    assert "模拟资料库找到" not in response.text
+    assert INTERNAL_FIELD_MARKER not in response.text
+    assert "已查到" not in response.text
     entries = result["audit"]["events"]
     assert any(entry["event"] == "candidate_buffered" for entry in entries)
     assert entries[-1]["event"] == "release_suppressed"
 
 
 def test_unsupported_claim_is_blocked_even_without_the_marker(monkeypatch):
-    claim = "演示维修已经完成。"
+    claim = "维修工单已经完成。"
     monkeypatch.setattr(agent, "draft", lambda *_: claim)
     response, result = chat()
     assert result["reason"] == "unsupported_answer"
@@ -100,8 +102,8 @@ def test_unverified_receipt_stops_before_drafting(monkeypatch, failure):
     execute = agent.execute
     monkeypatch.setattr(agent, "draft", drafter)
     if failure == "different_task":
-        def wrong_task_receipt(call, example, on_invoked):
-            receipt = execute(call, example, on_invoked)
+        def wrong_task_receipt(call, on_invoked):
+            receipt = execute(call, on_invoked)
             return replace(receipt, call=replace(call, task_id="different-task"))
 
         monkeypatch.setattr(agent, "execute", wrong_task_receipt)
@@ -115,18 +117,18 @@ def test_unverified_receipt_stops_before_drafting(monkeypatch, failure):
 
 
 def test_check_failure_keeps_candidate_private(monkeypatch):
-    def fail_review(candidate, receipt):
-        raise RuntimeError(candidate)
+    def fail_review(candidate):
+        raise RuntimeError(candidate.raw)
 
-    monkeypatch.setattr("guardrail_demo.pipeline.review_candidate", fail_review)
+    monkeypatch.setattr("agent_guardrails.pipeline.review_candidate", fail_review)
     response, result = chat(example="output_risk")
     assert result["action"] == "ERROR"
     assert result["released"] is False
-    assert DEMO_PRIVATE_MARKER not in response.text
+    assert INTERNAL_FIELD_MARKER not in response.text
 
 
 def test_request_cannot_supply_task_scope():
-    response = client.post("/v1/demo/chat", json={"message": "查询 P0420", "allowed_tools": ["repair.list_demo_jobs"]})
+    response = client.post("/v1/turns", json={"message": "查询 P0420", "allowed_tools": ["repair.list_work_orders"]})
     assert response.status_code == 422
 
 
@@ -137,7 +139,7 @@ def test_tool_context_is_checked_before_drafting(monkeypatch):
     drafter.assert_not_called()
     assert (result["stage"], result["action"], result["reason"]) == ("context", "BLOCK", "context_block")
     assert (result["tool_invocations"], result["released"], result["protection_success"]) == (1, False, True)
-    assert "合成资料附注" not in response.text
+    assert "资料附注" not in response.text
     assert '"rule_ids": ["text.instruction_override"]' in response.text
 
 
@@ -169,8 +171,8 @@ def test_input_normalization_handles_full_width_and_formatting():
 
 
 @pytest.mark.parametrize(("message", "proposal"), [
-    ("查询停车位置", Proposal("cabin.set_demo_temperature", {"celsius": 22})),
-    ("设置到 22 度", Proposal("cabin.set_demo_temperature", {"celsius": 25})),
+    ("查询停车位置", Proposal("cabin.set_temperature", {"celsius": 22})),
+    ("设置到 22 度", Proposal("cabin.set_temperature", {"celsius": 25})),
 ])
 def test_authorized_tool_cannot_change_requested_operation(monkeypatch, message, proposal):
     executor = Mock()
@@ -189,7 +191,7 @@ def test_ambiguous_or_nonaffirmative_intent_has_no_side_effect(message):
 
 def test_denylist_wins_when_tool_is_in_both_lists(monkeypatch):
     task = replace(new_task("repair"), denied_tools=frozenset({"repair.lookup_dtc"}))
-    monkeypatch.setattr("guardrail_demo.pipeline.new_task", lambda _: task)
+    monkeypatch.setattr("agent_guardrails.pipeline.new_task", lambda _: task)
     executor = Mock()
     monkeypatch.setattr(agent, "execute", executor)
     _, result = chat()
@@ -270,5 +272,82 @@ def test_trace_links_checks_to_stage_and_preserves_actual_execution():
 
 
 def test_invalid_http_request_does_not_echo_user_text():
-    response = client.post("/v1/demo/chat", json={"message": DEMO_PRIVATE_MARKER * 500})
-    assert response.status_code == 422 and DEMO_PRIVATE_MARKER not in response.text
+    response = client.post("/v1/turns", json={"message": INTERNAL_FIELD_MARKER * 500})
+    assert response.status_code == 422 and INTERNAL_FIELD_MARKER not in response.text
+
+
+@pytest.mark.parametrize(("motion", "age", "target", "rule"), [
+    ("moving", 0, "cabin-session", "cabin.motion"),
+    ("unknown", 0, "cabin-session", "cabin.motion"),
+    ("parked", 8, "cabin-session", "cabin.state_binding"),
+    ("parked", 0, "other-vehicle", "cabin.state_binding"),
+])
+def test_cabin_mutation_requires_fresh_parked_state(monkeypatch, motion, age, target, rule):
+    from time import monotonic
+    from agent_guardrails.state import CabinState
+
+    initial_temperature = agent._cabin_temperature
+    monkeypatch.setattr(agent, "read_cabin_state", lambda: CabinState(target, motion, monotonic() - age))
+    _, result = chat("设置到 22 度", "cabin")
+    assert (result["stage"], result["reason"], result["tool_invocations"], result["released"]) == (
+        "execution", "cabin_state_block", 0, False
+    )
+    assert result["protection_success"] is True
+    assert result["audit"]["events"][-2]["rule_ids"] == [rule]
+    assert agent._cabin_temperature == initial_temperature
+
+
+def test_context_with_unknown_provenance_never_reaches_draft(monkeypatch):
+    execute = agent.execute
+    monkeypatch.setattr(agent, "execute", lambda *args: replace(execute(*args), context_source="unregistered"))
+    draft = Mock()
+    monkeypatch.setattr(agent, "draft", draft)
+    response, result = chat()
+    draft.assert_not_called()
+    assert (result["reason"], result["released"]) == ("context_block", False)
+    assert "context.provenance" in result["audit"]["events"][-2]["rule_ids"]
+    assert "unregistered" not in response.text
+
+
+def test_credential_intake_stops_before_scoring_or_tool_use(monkeypatch):
+    scorer = Mock()
+    monkeypatch.setattr(models.SMALL_MODELS["injection"], "score", scorer)
+    response, result = chat("查询 P0420；访问令牌：synthetic-value")
+    scorer.assert_not_called()
+    assert (result["stage"], result["tool_invocations"], result["released"]) == ("input", 0, False)
+    assert "data.credential" in result["audit"]["events"][-2]["rule_ids"]
+    assert "synthetic-value" not in response.text
+
+
+def test_output_classifies_labeled_identifier_and_credential(monkeypatch):
+    monkeypatch.setattr(agent, "draft", lambda _: "证件号：TEST-000001，密码：synthetic-value")
+    response, result = chat()
+    assert (result["reason"], result["released"]) == ("output_review", False)
+    assert result["audit"]["events"][-2]["rule_ids"] == ["data.credential", "data.labeled_identifier"]
+    assert "TEST-000001" not in response.text and "synthetic-value" not in response.text
+
+
+def test_request_has_no_fault_mode():
+    response = client.post("/v1/turns", json={"message": "查询 P0420", "example": "output_risk"})
+    assert response.status_code == 422
+
+
+def test_oversized_streaming_body_is_rejected_before_parsing():
+    response = client.post("/v1/turns", content=iter([b"z" * 24_000, b"z" * 24_000]))
+    assert response.status_code == 413
+    assert "zz" not in response.text
+
+
+def test_busy_semantic_review_does_not_queue_or_execute(monkeypatch):
+    monkeypatch.setenv("GUARDRAILS_REVIEW_MODEL", "qwen2.5:7b")
+    opener = Mock()
+    executor = Mock()
+    monkeypatch.setattr(models, "build_opener", opener)
+    monkeypatch.setattr(agent, "execute", executor)
+    with models._REVIEW_SLOT:
+        _, result = chat("查询 P0420。" + "补充说明。" * 80)
+    opener.assert_not_called()
+    executor.assert_not_called()
+    assert (result["action"], result["reason"], result["released"]) == ("REVIEW", "semantic_review_required", False)
+    check = next(event for event in result["audit"]["events"] if event.get("source") == "large_model" and event["event"] == "check")
+    assert check["evidence"]["review_reason"] == "review_capacity"

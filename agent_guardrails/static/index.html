@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f1f3e9">
   <title>Agent Guardrails · 安全监测台</title>
-  <link rel="stylesheet" href="/demo-assets/demo.css">
-  <script defer src="/demo-assets/demo.js"></script>
+  <link rel="stylesheet" href="/assets/console.css">
+  <script defer src="/assets/console.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,7 @@
     <div class="hero">
       <div>
         <h1>安全监测台</h1>
-        <p>模拟 Agent 对话，实时查看工具调用和回答发布审核。</p>
+        <p>提交维修或座舱请求，查看实时工具授权、执行和发布审核。</p>
       </div>
       <div class="mode-box">
         <div class="switcher" id="switcher" aria-label="选择场景">
@@ -46,7 +46,7 @@
           </div>
         </div>
         <div class="compose">
-          <div id="examples" class="examples" aria-label="演示示例"></div>
+          <div id="examples" class="examples" aria-label="常用业务请求"></div>
           <form id="chat-form">
             <label for="message" class="sr-only">输入消息</label>
             <textarea id="message" rows="2" maxlength="3000" placeholder="输入维修或车辆使用问题…"></textarea>

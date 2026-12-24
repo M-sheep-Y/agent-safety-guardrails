@@ -1,35 +1,35 @@
-# 参考实现与本地验证
+# 本地验证与性能复现
 
-公开仓库用合成数据和单轮任务复现技术方案的核心控制点。服务、模拟 Agent 和模拟执行器运行在同一进程中。建议先阅读[技术设计](technical-design.md)和[服务协议](service-contract.md)。
+公开服务运行真实的检查、处置和 SSE 输出。维修资料与座舱状态由本地适配器提供。验证工具通过替换内部适配器制造故障回执、资料异常和异常候选。
 
-## 代码入口
-
-| 模块 | 职责 |
-| --- | --- |
-| [`policy.py`](../guardrail_demo/policy.py) | 任务范围、意图解析、工具授权、结构化回执校验、上下文和输出审核 |
-| [`validators.py`](../guardrail_demo/validators.py) | 归一化和可组合文本验证器，产出确定性的命中分类与规则 ID |
-| [`default-policy.json`](../guardrail_demo/default-policy.json) | 场景工具黑白名单、分阶段检查配置、模型路由与阈值 |
-| [`models.py`](../guardrail_demo/models.py) | 指令覆盖、敏感数据两个小分类器与单一语义复核适配器 |
-| [`pipeline.py`](../guardrail_demo/pipeline.py) | 把审核和实际执行入口串联起来，生成本轮处置和审计 |
-| [`agent.py`](../guardrail_demo/agent.py) | 合成工具提议、执行与候选生成 |
-| [`web.py`](../guardrail_demo/web.py) | 请求校验、HTTP 与 SSE 传输 |
-| [`test_demo.py`](../tests/test_demo.py) | 用 HTTP/SSE 验证安全判定和实际执行、发布行为 |
-
-## 回归验证
-
-使用 Python 3.12，在仓库根目录的虚拟环境中运行：
+## 验证入口
 
 ```sh
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
+python -m scripts.capture_evidence
+python -m scripts.measure_latency
 ```
 
-如需查看阶段事件的浏览器呈现，可在本机启动参考服务：
+若本机 Ollama 装有 `qwen2.5:7b`，使用 `python -m scripts.capture_evidence --include-local-model` 增加一条实际推理与审核记录。服务运行时可通过环境变量 `GUARDRAILS_REVIEW_MODEL=qwen2.5:7b` 启用该模型。
+
+[回归测试](../tests/test_guardrails.py) · [验证场景适配器](../scripts/validation_cases.py) · [实跑 Trace](evidence/reference-traces.json)
+
+## 性能负载
+
+[性能原始数据](evidence/latency.json) 记录 Ryzen 7 7735H、Windows 11、Python 3.12.7 上的单进程顺序负载。两个版本各预热 48 次，随后采集 480 次。均匀混合维修故障码查询、座舱温控、硬规则拒绝和指令小模型阻断。关闭语义复核并使用同一版本的 FastAPI TestClient。HTTP 统计包含框架、SSE 编码和客户端解析。进程内 pipeline 包含策略、工具适配器和事件生成。
+
+| 路径 | 前版 p50 / p95 | 本版 p50 / p95 |
+| --- | --- | --- |
+| 进程内 pipeline | 0.338 / 0.412 ms | 0.304 / 0.451 ms |
+| HTTP/SSE 总耗时 | 7.269 / 12.159 ms | 4.122 / 6.395 ms |
+
+本版的 pipeline p95 增加 0.039 ms。HTTP/SSE 的尾延迟下降，阶段内批量写入保留了事件字段。该负载衡量本机可重复的实现差异。对照以提交 `4b3b155` 为前版，将该提交解压到其他目录后运行 `python -m scripts.measure_latency --baseline-root <前版目录>`。
+
+## 接口运行
 
 ```sh
-python -m uvicorn guardrail_demo.web:app --host 127.0.0.1 --port 8810
+python -m uvicorn agent_guardrails.web:app --host 127.0.0.1 --port 8810
 ```
 
-页面位于 `http://127.0.0.1:8810/`，接口文档位于 `/docs`。Web 页面与命令行测试使用同一个 SSE 端点，其中故障码查询、越权工具、违规候选和异常回执可作为四条对照路径。
-
-如本机 Ollama 已装 `qwen2.5:7b`，启动服务前设置 `GUARDRAILS_REVIEW_MODEL=qwen2.5:7b`。未配置时规则与小模型仍可独立运行，需要语义复核的路径返回 `REVIEW`。可执行 `python -m scripts.capture_evidence --include-local-model` 重抓证据。
+`/docs` 提供接口文档。根路径提供监测台，使用同一业务接口展示对话、流式审核和最终处置。 [服务协议](service-contract.md)

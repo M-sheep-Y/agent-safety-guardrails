@@ -1,19 +1,12 @@
-# 开源机制对照与技术选型
+# 开源机制与技术选型
 
-参考实现保留本地执行和合成数据。下面区分了已采用的架构机制和后续可接入的组件。
+| 机制来源 | 工程落点 |
+| --- | --- |
+| [NVIDIA NeMo Guardrails 的阶段式护栏](https://docs.nvidia.com/nemo/guardrails/about-nemo-guardrails-library/rail-types) | 输入、资料、执行和输出有独立强制边界。维修与座舱用一套编排，按各自任务范围授权 |
+| [OPA 策略性能与提前退出](https://www.openpolicyagent.org/docs/policy-performance) | 规则、工具名单和执行职责分离。工具名单启动后以哈希集合查找。确定拒绝时提前退出，跳过后续模型和业务操作 |
+| [Presidio Analyzer 的实体识别器](https://microsoft.github.io/presidio/analyzer/) | 按数据类别注册本地规则，输出单独的类别和规则 ID。凭据与业务个人标识使用各自检测模式 |
+| [Guardrails AI 的验证器](https://github.com/guardrails-ai/guardrails#what-is-guardrails) | 按阶段组合验证器，先检查业务事实结构，再审核候选文本和证据 |
+| [Ollama Chat API](https://docs.ollama.com/api/chat) | 使用结构化响应约束复核判定，通过 `keep_alive` 保温。语义模型默认不参与短请求 |
+| [OpenTelemetry Trace](https://opentelemetry.io/docs/concepts/signals/traces/) | 以根、阶段、子检查的父子关系记录执行顺序、耗时及规则或模型证据 |
 
-| 开源机制 | 在本项目中的落点 | 下一步接入及验收 |
-| --- | --- | --- |
-| NeMo Guardrails 将输入、检索、对话、执行和输出护栏放在各自的运行阶段 | 输入和工具上下文使用不同规则组，按风险调用小分类器或单一语义复核模型；单轮意图约束工具提议，执行层独立核验，输出层审核完整候选 | 接入真实检索和多轮对话后，验证来源标记、身份跨轮延续和资料返回后到模型前的拦截。[NeMo Guardrail Types](https://docs.nvidia.com/nemo/guardrails/about-nemo-guardrails-library/rail-types) |
-| Guardrails AI 将不同风险的验证器组合使用，并支持约束结构化结果 | `validators.py` 提供可分阶段组合的文本规则。回执用工具专属结构表示，分别验证故障码、停车位和温度 | 将分类器和结构化校验作为独立验证器接入，统一返回规则 ID 和分类，明确审核超时与错误时的处置。用固定样本与反例校验规则组合。[Guardrails AI](https://github.com/guardrails-ai/guardrails#what-is-guardrails) |
-| Presidio 将敏感实体识别拆成多种识别器，可以加入自定义规则和 NLP | 本地识别器独立判断合成内部字段、邮箱和标注电话，命中值不进公开事件 | 增加中文个人信息和业务标识识别。按资料类型和目的地制定拒绝或脱敏策略，脱敏后重新核验。分别衡量各实体的漏检和误报。[Presidio Analyzer](https://github.com/microsoft/presidio/blob/main/docs/analyzer/index.md) |
-| OPA 将策略判定和强制执行分开 | 版本化本地策略定义黑白名单、规则和路由，`policy.py` 判定，`pipeline.py` 在调用执行器和发送最终回答前强制落实 | 当多个 Agent 共享策略时，将身份、资源、工具和车辆状态映射为结构化判定输入。策略服务超时或结果缺失时暂停高风险操作，业务执行层持续保有强制点。[OPA 官方文档](https://www.openpolicyagent.org/docs) |
-
-## 判定优先级与失败处理
-
-1. **先验证权限和结构。** 范围、参数和意图都须通过；文本规则或模型的内容判断无法扩大授权。
-2. **再核对动作证据和上下文。** 回执的完成状态、调用绑定和业务事实须一致。来自工具的自由文本进入独立的上下文审核，发生风险时停止起草。
-3. **最后判定发布。** 候选正文经数据检查且符合已验证证据才可发送。确定的策略拒绝返回 `BLOCK`，检查或回执异常返回 `ERROR`。无可解释的单一意图进入 `NO_ACTION`，保留后续澄清机会。
-4. **分开度量。** 工具误调用、违规内容外发、正常请求误拦截、未知状态占比和阶段延时分别统计。当前测试用于核实机制生效；语义模型的阈值和检测效果需使用业务测试集评估。
-
-公开参考实现用 Python 实现这些机制。NeMo、Guardrails AI、Presidio 和 OPA 是架构参考及可替换实现来源，当前依赖中无需安装这些组件。
+仓库以 Python 实现上述机制。阶段内合批写入属于本服务的传输优化，一次写入可包含多个独立 SSE 帧。到达语义复核时立即刷新开始事件，以便客户端观察耗时较长的步骤。 [性能记录](reference-implementation.md)

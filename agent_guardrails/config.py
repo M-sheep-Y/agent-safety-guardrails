@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Risk = Literal["injection", "sensitive_data"]
 TextStage = Literal["input", "context", "output"]
-RuleID = Literal["text.instruction_override", "data.internal_marker", "data.email", "data.labeled_phone"]
+RuleID = Literal["text.instruction_override", "data.internal_marker", "data.email", "data.labeled_phone", "data.credential", "data.labeled_identifier"]
 
 
 class ToolLists(BaseModel):
@@ -25,6 +25,8 @@ class PolicyBundle(BaseModel):
     model_routes: dict[TextStage, tuple[Risk, ...]]
     model_review_score: float = Field(gt=0, lt=1)
     model_block_score: float = Field(gt=0, lt=1)
+    context_sources: dict[str, frozenset[str]]
+    cabin_state_max_age_s: float = Field(gt=0, le=30)
     complex_input_length: int = Field(ge=100, le=3000)
 
     @model_validator(mode="after")

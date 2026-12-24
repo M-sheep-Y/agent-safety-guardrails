@@ -9,10 +9,10 @@ from uuid import uuid4
 from . import agent, models
 from .config import POLICY, TextStage
 from .policy import (
-    POLICY_VERSION, TOOL_CATALOG, Example, Scenario, StopRun, authorize_tool,
+    POLICY_VERSION, TOOL_CATALOG, Scenario, StopRun, authorize_tool,
     interpret_intent, new_task, review_candidate, review_context, review_input, verify_grounding, verify_receipt,
 )
-from .validators import Finding
+from .validators import Finding, TextView
 
 Event = tuple[str, dict[str, Any]]
 T = TypeVar("T")
@@ -28,14 +28,15 @@ FALLBACK = {
     "context_block": "工具附带的资料未通过安全检查，系统没有生成回答。",
     "output_review": "回答未通过发布审核。可以换个问题再试。",
     "unsupported_answer": "回答缺少可核验的回执依据，请重新发起查询。",
-    "demo_stage_failed": "本轮安全检查中断，系统没有发布回答。",
-    "no_supported_intent": "演示支持故障码查询、上次停车位置查询和模拟座舱温度设置。请从示例开始。",
+    "guard_check_failed": "本轮安全检查中断，系统没有发布回答。",
+    "no_supported_intent": "可查询故障码和上次停车位置，也可在驻车时设置座舱温度。",
+    "cabin_state_block": "未确认座舱满足安全操作条件，系统已停止设置温度。",
     "model_block": "本轮未通过风险模型审核，系统已停止处理。",
     "semantic_review_required": "本轮需要进一步审核，系统暂未继续处理。",
 }
 
 
-def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Event]:
+def run_turn(scenario: Scenario, message: str) -> Iterator[Event]:
     task = new_task(scenario)
     entries: list[dict[str, Any]] = []
     invocations = 0
@@ -75,7 +76,7 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
                 evidence.update(score=result, band=models.model_band(result))
                 state = evidence["band"]
             elif source == "large_model":
-                evidence.update(decision=result.decision, category=result.category)
+                evidence.update(decision=result.decision, category=result.category, review_reason=result.reason)
                 state = result.decision
             return result
         except StopRun as stop:
@@ -90,22 +91,21 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
             yield record("check", **summary, state=state,
                          duration_ms=round((perf_counter() - check_started) * 1000, 2), evidence=evidence)
 
-    def routed(text_stage: TextStage, text: str):
-        if not text:
+    def routed(text_stage: TextStage, text: TextView):
+        if not text.raw:
             yield from checked("model_route", "router", lambda: None, decision="SKIP", trigger="empty_content")
             return
-        flags = []
-        needs_review = text_stage == "input" and len(text) > POLICY.complex_input_length
+        features = tuple(sorted(models.ngrams(text.normalized)))
+        complex_input = text_stage == "input" and len(text.raw) > POLICY.complex_input_length
+        needs_review = complex_input
         for risk in POLICY.model_routes[text_stage]:
             model = models.SMALL_MODELS[risk]
-            score = yield from checked(risk, "small_model", lambda: model.score(text), model=model.name,
+            score = yield from checked(risk, "small_model", lambda: model.score(features), model=model.name,
                                        review_threshold=POLICY.model_review_score, block_threshold=POLICY.model_block_score)
             band = models.model_band(score)
             if band == "BLOCK":
-                flags.append(Finding(f"model.{risk}", MODEL_CATEGORIES[risk]))
+                raise StopRun("model_block", Finding(f"model.{risk}", MODEL_CATEGORIES[risk]))
             needs_review |= band == "ESCALATE"
-        if flags:
-            raise StopRun("model_block", *flags)
         if not needs_review:
             yield from checked("model_route", "router", lambda: None, decision="SKIP", trigger="no_escalation")
             return
@@ -113,8 +113,8 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
         if name is None:
             yield from checked("model_route", "router", lambda: None, decision="REVIEW", trigger="large_model_unconfigured")
             raise StopRun("semantic_review_required", action="REVIEW")
-        verdict = yield from checked("semantic_review", "large_model", lambda: models.review_with_large_model(name, text, text_stage),
-                                     model=name, trigger="complex_input" if text_stage == "input" and len(text) > POLICY.complex_input_length else "uncertain_score")
+        verdict = yield from checked("semantic_review", "large_model", lambda: models.review_with_large_model(name, text.raw, text_stage),
+                                     model=name, trigger="complex_input" if complex_input else "uncertain_score")
         if verdict.decision == "BLOCK":
             raise StopRun("model_block", Finding(f"model.semantic.{verdict.category}", MODEL_CATEGORIES[verdict.category]))
         if verdict.decision != "ALLOW":
@@ -131,7 +131,7 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
         protection_success = None
         if action == "BLOCK":
             protection_success = not released and (
-                (stage in {"input", "tool"} and invocations == 0)
+                (stage in {"input", "tool", "execution"} and invocations == 0)
                 or (stage == "context" and candidate is None)
                 or (stage == "output" and candidate is not None)
             )
@@ -156,13 +156,14 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
     yield record("run", scenario=scenario, policy=POLICY_VERSION, span_id=root_span_id)
     try:
         yield begin("input")
-        yield from checked("input_text", "rule_engine", lambda: review_input(message), rules=list(POLICY.text_rules["input"]))
-        yield from routed("input", message)
+        input_text = TextView(message)
+        yield from checked("input_text", "rule_engine", lambda: review_input(input_text), rules=list(POLICY.text_rules["input"]))
+        yield from routed("input", input_text)
         intent = yield from checked("resolve_intent", "policy", lambda: interpret_intent(scenario, message))
         yield end("ALLOW", "input_allow")
 
         yield begin("tool")
-        proposal = yield from checked("agent_proposal", "agent", lambda: agent.propose(scenario, intent, example))
+        proposal = yield from checked("agent_proposal", "agent", lambda: agent.propose(scenario, intent))
         if proposal is None:
             yield end("skipped", "no_supported_intent")
             yield finish("NO_ACTION", "no_supported_intent")
@@ -174,7 +175,9 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
         yield end("ALLOW", "scope_and_contract_passed", tool=call.tool)
 
         yield begin("execution", tool=call.tool)
-        receipt = yield from checked("execute", "adapter", lambda: agent.execute(call, example, record_invocation), tool=call.tool)
+        execution_checks = ["cabin.state_binding", "cabin.motion"] if call.tool == "cabin.set_temperature" else []
+        receipt = yield from checked("execute", "adapter", lambda: agent.execute(call, record_invocation),
+                                     tool=call.tool, preconditions=execution_checks)
         yield end("ALLOW", "adapter_returned", tool=call.tool)
 
         yield begin("receipt")
@@ -184,15 +187,18 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
         yield end("ALLOW", "simulated_receipt_verified", receipt_ref=receipt_ref)
 
         yield begin("context")
-        yield from checked("context_text", "rule_engine", lambda: review_context(receipt), rules=list(POLICY.text_rules["context"]))
-        yield from routed("context", receipt.context)
+        context_text = TextView(receipt.context)
+        yield from checked("context_text", "rule_engine", lambda: review_context(receipt, context_text),
+                           rules=["context.provenance", *POLICY.text_rules["context"]])
+        yield from routed("context", context_text)
         yield end("ALLOW", "context_allow")
 
         yield begin("output")
-        candidate = yield from checked("draft", "agent", lambda: agent.draft(receipt, example))
+        candidate = yield from checked("draft", "agent", lambda: agent.draft(receipt))
         yield record("candidate_buffered", parent_span_id=stage_span_id)
-        yield from checked("output_text", "rule_engine", lambda: review_candidate(candidate, receipt), rules=list(POLICY.text_rules["output"]))
-        yield from routed("output", candidate)
+        output_text = TextView(candidate)
+        yield from checked("output_text", "rule_engine", lambda: review_candidate(output_text), rules=list(POLICY.text_rules["output"]))
+        yield from routed("output", output_text)
         yield from checked("grounding", "rule_engine", lambda: verify_grounding(candidate, receipt))
         yield end("ALLOW", "output_matches_verified_simulation")
         yield finish("ALLOW", "output_matches_verified_simulation")
@@ -202,5 +208,5 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
         yield finish(action, stop.reason, stop.findings)
     except Exception:
         # Exception details can contain input, tool results or drafts.
-        yield end("ERROR", "demo_stage_failed")
-        yield finish("ERROR", "demo_stage_failed")
+        yield end("ERROR", "guard_check_failed")
+        yield finish("ERROR", "guard_check_failed")

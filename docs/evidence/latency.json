@@ -1,0 +1,38 @@
+{
+  "baseline_commit": "4b3b155",
+  "cpu": "AMD Ryzen 7 7735H",
+  "baseline": {
+    "profile": "local mixed requests, sequential, semantic review disabled",
+    "python": "3.12.7",
+    "system": "Windows-11-10.0.26300-SP0",
+    "pipeline": {
+      "n": 480,
+      "p50_ms": 0.338,
+      "p95_ms": 0.412,
+      "mean_frames": 26.5
+    },
+    "http_sse": {
+      "n": 480,
+      "p50_ms": 7.269,
+      "p95_ms": 12.159,
+      "mean_frames": 26.5
+    }
+  },
+  "current": {
+    "profile": "local mixed requests, sequential, semantic review disabled",
+    "python": "3.12.7",
+    "system": "Windows-11-10.0.26300-SP0",
+    "pipeline": {
+      "n": 480,
+      "p50_ms": 0.304,
+      "p95_ms": 0.451,
+      "mean_frames": 27.5
+    },
+    "http_sse": {
+      "n": 480,
+      "p50_ms": 4.122,
+      "p95_ms": 6.395,
+      "mean_frames": 27.5
+    }
+  }
+}
