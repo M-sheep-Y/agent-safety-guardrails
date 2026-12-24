@@ -2,7 +2,7 @@
 
 面向 Agent、RAG 和工具 API 的**可组合护栏**。应用把用户输入、工具提议、调用回执、检索资料或待发布正文送检。护栏返回本阶段的**决策、原因和可追溯证据**，由应用在模型入口、工具执行或发布边界执行这项决策。五个检测点可独立使用，也可通过同一条 Trace 串联。
 
-[防护机制](#规则与模型如何分工) · [工具防护实例](#一次工具调用如何被挡住) · [独立 API 合同](docs/integration/check-api.md) · [接入方式](docs/integration/patterns.md)
+[防护机制](#规则与模型如何分工) · [工具防护实例](#一次工具调用如何被挡住) · [验证场景](#验证场景与结果) · [独立 API 合同](docs/integration/check-api.md) · [接入方式](docs/integration/patterns.md)
 
 ![三列流程图。左列为送检材料，中列为 input、tool、receipt、context、output 检查，右列为允许后由应用执行的动作。](docs/figures/composable-architecture.png)
 
@@ -23,8 +23,8 @@
 ![默认策略分数区间。固定规则先运行，规则通过后由专用分类器分档。边界分数进入语义复核，高分直接阻断。](docs/figures/policy-routing.png)
 
 - **规则引擎负责明确的约束。** 工具黑名单优先，未列入白名单的工具默认拒绝。已登记的工具须符合 JSON Schema、任务资源和已批准字段。文本规则按阶段检测凭据、固定指令覆盖和敏感字段。命中会返回稳定的规则 ID，并提前结束后续检查。
-- **两个小型分类器识别文本风险。** 输入侧使用指令覆盖分类器，资料侧运行指令覆盖和敏感数据两个分类器，输出侧运行敏感数据分类器。它们共享归一化文本与字符特征。默认分数达到 `0.94` 时阻断，`[0.72, 0.94)` 进入复核。分数是本项目的路由信号，来自合成样本训练的分类器。
-- **一个本地模型复核复杂内容。** 复核区间或启用小模型时的较长输入会触发升级。启用后由本机 `qwen2.5:7b` 返回结构化内容判定。模型未配置、当前阶段禁用语义复核或复核容量不足时返回 `REVIEW`。连接、超时或响应校验异常时返回 `ERROR`。工具权限、回执合同和证据匹配由规则引擎判定。
+- **两个小模型识别文本风险。** 输入侧检查指令覆盖，资料侧检查指令覆盖和敏感数据，输出侧检查敏感数据。两个小模型共享归一化文本与字符特征，采用合成样本训练。默认风险分数达到 `0.94` 时阻断，落在 `[0.72, 0.94)` 时进入复核。
+- **一个大模型复核复杂内容。** 小模型的分数落入复核区间，或启用小模型的输入阶段收到较长文本时，护栏将内容交给大模型作结构化判定。大模型未配置、当前阶段禁用语义复核或复核容量不足时返回 `REVIEW`。连接、超时或响应校验异常时返回 `ERROR`。工具权限、回执合同和证据匹配由规则引擎判定。
 
 只读知识库可以使用纯规则策略，限制检索工具与资料来源，并要求输出匹配从核验事实生成的文本。开放文本场景可启用分层内容审核。带写操作的工具可以仅接调用前授权和回执核验。 [默认策略](policies/default.json) · [只读策略](policies/knowledge-readonly.json) · [开源机制与工程取舍](docs/open-source-design.md)
 
@@ -64,18 +64,22 @@
 | `reason`、`rule_ids`、`policy_version` | 解释处置并定位生效策略 |
 | `trace_id`、`span_id`、`parent_span_id`、`checks` | 关联各阶段与子检查，查看规则、模型分数、触发条件及阶段耗时 |
 
-独立 API 返回单次判定的 JSON。多阶段接入时，应用复用 `trace_id`，用 `parent_span_id` 把决策节点挂到业务调用链。每个节点的 `checks` 继续记录子检查，例如工具名单和参数合同先通过，随后授权绑定规则触发阻断。$
-$
+独立 API 返回单次判定的 JSON。多阶段接入时，应用复用 `trace_id`，用 `parent_span_id` 把决策节点挂到业务调用链。每个节点的 `checks` 继续记录子检查，例如工具名单和参数合同先通过，随后授权绑定规则触发阻断。
+
 维修和座舱接入使用 SSE 实时发送 `stage` 和 `check` 事件。规则命中、模型分数、升级原因和耗时随检查事件输出。候选正文缓冲在服务端，审核通过后随 `result` 发布。终帧还记录工具执行次数、正文是否发布和防护是否成功。 [API 合同](docs/integration/check-api.md) · [JSON Schema](schemas/check-api.schema.json) · [SSE 事件协议](docs/service-contract.md)
 
-## 验证结果与接入入口
+## 验证场景与结果
 
-| 想核对什么 | 从哪里开始 |
+验证在本地环境运行。**独立工单 API**使用两个回环 HTTP 服务，核对护栏决策是否落实到工具调用和正文发布。**维修 Agent 和座舱助手**使用本地业务适配器，验证多阶段防护和 SSE 事件。
+
+| 场景 | 测试任务与观测结果 |
 | --- | --- |
-| 一次阻断的规则、分数和父子 Span | [15 条独立检测轨迹](docs/evidence/standalone-checks.json) |
-| 工具到底有没有收到 HTTP 请求、正文是否发布 | [3 条工单 API 实跑记录](docs/evidence/tool-api-integration.json) |
-| 多阶段业务如何在监测台展示 | [维修与座舱案例](docs/technical-design.md) · [12 条 SSE 轨迹](docs/evidence/reference-traces.json) |
-| 独立检测的规则和小模型路径耗时 | [性能基准](benchmarks) · [本地原始数据](benchmarks/results/local-checks.json) |
-| 配自己的工具、挑选检测点并接入应用 | [策略配置](policies) · [API 调用方案](docs/integration/patterns.md) · [Python 与 Node.js 客户端](integrations) |
+| 工单状态更新 | 批准且参数一致时发出 1 次 HTTP 调用，回执与正文通过审核后发布。缺少批准或参数偏离授权时，调用次数均为 0，正文均未发布。 [3 条工单 API 实跑记录](docs/evidence/tool-api-integration.json) |
+| 维修故障码查询 | 查询 `P0420` 时发布已核验的维修资料。异常用例覆盖黑名单工具、未完成回执、未登记资料来源和候选正文命中敏感规则，轨迹记录各自在哪一阶段停止。 [维修链路](docs/technical-design.md#维修-agent) · [SSE 轨迹](docs/evidence/reference-traces.json) |
+| 座舱温度调节 | 用同一类温控请求验证驻车和行驶两种状态。驻车时执行调节并发布结果，行驶中在实际写入前停止。 [座舱链路](docs/technical-design.md#座舱助手) · [SSE 轨迹](docs/evidence/reference-traces.json) |
 
-本地基准使用 7 条路径、每条 120 次顺序请求，关闭语义复核。进程内 HTTP p95 为 **2.00–2.15 ms**。语义模型另有本机判定轨迹，维修和座舱采用本地业务适配器。 [测量细节](benchmarks/README.md) · [验证与复现](docs/reference-implementation.md) · [安全边界](SECURITY.md)
+五个独立检测点另有 **15 条 JSON 判定**，用于核对阶段决策、规则、分数和父子 Span。性能基准覆盖输入和工具的放行与拦截，以及回执、资料、输出共 7 条路径。每条路径测量 120 次进程内 HTTP 顺序请求，关闭大模型复核，p95 为 **2.00–2.15 ms**。 [独立检测轨迹](docs/evidence/standalone-checks.json) · [基准原始数据](benchmarks/results/local-checks.json) · [验证与复现](docs/reference-implementation.md)
+
+## 接入入口
+
+按应用边界选检测点，为自己的工具配置名单、参数合同与授权范围，再用客户端发起检查。 [策略配置](policies) · [API 调用方案](docs/integration/patterns.md) · [Python 与 Node.js 客户端](integrations) · [安全边界](SECURITY.md)
