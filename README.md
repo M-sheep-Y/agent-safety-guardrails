@@ -1,55 +1,81 @@
 # Agent Safety Guardrails
 
-面向 Agent、模型服务和工具 API 的**可组合安全护栏**。输入、工具、回执、上下文和输出各有独立检查接口。应用可以只部署输入检查，也可以在工具执行前后和输出发布前串联多个强制检查点。同一条 Trace 记录规则命中、模型判定和阶段耗时。
+面向 Agent、RAG 和工具 API 的**可组合护栏**。应用把用户输入、工具提议、调用回执、检索资料或待发布正文送检。护栏返回本阶段的**决策、原因和可追溯证据**，由应用在模型入口、工具执行或发布边界执行这项决策。五个检测点可独立使用，也可通过同一条 Trace 串联。
 
-![五个独立检查点，覆盖从模型入口、工具 API 到输出发布的安全边界。](docs/figures/composable-architecture.png)
+[防护机制](#规则与模型如何分工) · [工具防护实例](#一次工具调用如何被挡住) · [独立 API 合同](docs/integration/check-api.md) · [接入方式](docs/integration/patterns.md)
 
-## 先选接入方式
+![三列流程图。左列为送检材料，中列为 input、tool、receipt、context、output 检查，右列为允许后由应用执行的动作。](docs/figures/composable-architecture.png)
 
-| 方案 | 接入位置 | 防护手段与处置 |
+## 五个检测点如何介入
+
+| 检测点 | 送检内容与判定依据 | 由应用强制执行的边界 |
 | --- | --- | --- |
-| **输入护栏** | 用户请求进入模型前 | 文本归一化、凭据检查、指令覆盖规则，按风险调用专用小模型或单一语义模型。异常请求不提交给 Agent |
-| **工具 API 防护** | 工具执行前，按需加回执检查 | 黑白名单、JSON Schema、工具与资源绑定、关键参数对齐、写操作审批、工具参数凭据扫描。回执再核对调用、资源、完成状态及预期业务事实 |
-| **检索与资料防护** | RAG 文档或工具文本进入模型前 | 来源白名单、间接指令识别、凭据与敏感实体扫描。来源或内容违规时停止使用该资料 |
-| **输出发布防护** | 用户消息、工单通知或 API 响应发布前 | 缓冲全文，扫描内部字段、凭据和个人标识。可设置为只有正文与已批准事实文本一致才发布 |
-| **组合防护** | 多个边界分别判断 | 各检查独立执行，统一关联 Trace。工具调用与回答发布各自依据当时的检查结果 |
+| `input` · 输入检测 | 提交原始用户文本。先归一化文本、检查固定指令覆盖模式与疑似凭据，再按策略识别语义风险 | 在进入 Agent 前阻断请求或暂缓复核 |
+| `tool` · 调用前授权 | 同时提交 Agent 的 `proposal` 和后端生成的 `scope`。查工具黑白名单、参数 Schema、授权资源与关键参数，写操作还须有明确批准。按策略扫描工具参数中的凭据和内部标记 | 只有通过检查的这次提议可以发往工具 API |
+| `receipt` · 调用后核验 | 将工具回执与应用保存的原调用对照。核对调用 ID、工具、资源、完成状态和结果 Schema，按需再核对预期结果字段 | 回执异常时停止采用结果或发布完成结论，已发出的工具调用由业务侧核对实际状态 |
+| `context` · 资料检测 | 提交来源标识与正文。先匹配来源白名单，再检查文本中的间接指令、凭据和敏感实体 | 在 RAG 资料、文档或工具附加文本进入模型前阻断 |
+| `output` · 发布审核 | 提交缓冲后的候选全文。检查敏感数据，策略要求证据或调用方提交了 `approved_text` 时，再核对两份文本是否一致 | 全文审核通过后才发送给用户或下游系统 |
 
-[接入方案](docs/integration/patterns.md) · [安全机制与信任边界](docs/design/guardrail-engine.md) · [风险与验证矩阵](docs/design/risk-matrix.md)
+**信任边界。** Agent 可以提议工具和参数。受信应用生成授权范围、确认写审批、标记资料来源，并用确定的工具连接执行请求。护栏给出判定，应用落实处置。真实写入时的身份校验、业务状态和幂等由工具侧掌握。 [完整信任边界](docs/design/guardrail-engine.md) · [风险与控制矩阵](docs/design/risk-matrix.md)
 
-## API 输入和输出
+## 规则与模型如何分工
 
-| 独立接口 | 接收的信息 |
+![默认策略分数区间。固定规则先运行，规则通过后由专用分类器分档。边界分数进入语义复核，高分直接阻断。](docs/figures/policy-routing.png)
+
+- **规则引擎负责明确的约束。** 工具黑名单优先，未列入白名单的工具默认拒绝。已登记的工具须符合 JSON Schema、任务资源和已批准字段。文本规则按阶段检测凭据、固定指令覆盖和敏感字段。命中会返回稳定的规则 ID，并提前结束后续检查。
+- **两个小型分类器识别文本风险。** 输入侧使用指令覆盖分类器，资料侧运行指令覆盖和敏感数据两个分类器，输出侧运行敏感数据分类器。它们共享归一化文本与字符特征。默认分数达到 `0.94` 时阻断，`[0.72, 0.94)` 进入复核。分数是本项目的路由信号，来自合成样本训练的分类器。
+- **一个本地模型复核复杂内容。** 复核区间或启用小模型时的较长输入会触发升级。启用后由本机 `qwen2.5:7b` 返回结构化内容判定。模型未配置、当前阶段禁用语义复核或复核容量不足时返回 `REVIEW`。连接、超时或响应校验异常时返回 `ERROR`。工具权限、回执合同和证据匹配由规则引擎判定。
+
+只读知识库可以使用纯规则策略，限制检索工具与资料来源，并要求输出匹配从核验事实生成的文本。开放文本场景可启用分层内容审核。带写操作的工具可以仅接调用前授权和回执核验。 [默认策略](policies/default.json) · [只读策略](policies/knowledge-readonly.json) · [开源机制与工程取舍](docs/open-source-design.md)
+
+## 一次工具调用如何被挡住
+
+假设工单系统批准把 `TKT-204` 改为 `resolved`。应用把批准的资源和状态写入 `scope`，Agent 提议的结果从 `proposal` 单独提交。如果提议的状态是 `open`，它仍是一个符合 Schema 的枚举值，但与本轮已批准的值不同。
+
+```json
+{
+  "scope": {
+    "tool": "support.ticket.update",
+    "resource": "TKT-204",
+    "approved_write": true,
+    "bound_arguments": {"status": "resolved"}
+  },
+  "proposal": {
+    "tool": "support.ticket.update",
+    "arguments": {"ticket_id": "TKT-204", "status": "open"}
+  }
+}
+```
+
+护栏返回 `action=BLOCK`、`reason=tool_scope`、`rule_ids=["tool.intent_binding"]`。调用方停在工具 API 之前，工具服务实际收到 **0 次请求**。如果工具调用已发生，但响应里的调用 ID 或结果与预期不符，回执检查会在正文发布前拦截。 [调用方实现](examples/tool_api/consumer.py) · [运行证据](docs/evidence/tool-api-integration.json)
+
+![独立工单 API 的三条实跑路径。批准且参数一致时调用一次并发布。缺少批准、参数变更各为零次调用，正文均未发布。](docs/figures/tool-enforcement-evidence.png)
+
+## 一次检查返回什么
+
+五个接口均使用 `POST`，在 `/v1/checks/` 后接 `input`、`tool`、`receipt`、`context` 或 `output`。完成审核后以 HTTP 200 返回业务决策。请求超过字节预算返回 413，字段校验失败返回 422。
+
+| 返回值 | 调用方含义 |
 | --- | --- |
-| `POST /v1/checks/input` | 待送入模型的 `text` |
-| `POST /v1/checks/tool` | 受信应用建立的 `scope`，以及 Agent 提议的工具与参数 |
-| `POST /v1/checks/receipt` | 应用记录的预期调用与工具 API 回执 |
-| `POST /v1/checks/context` | 受信适配器标记的来源及待使用文本 |
-| `POST /v1/checks/output` | 缓冲后的候选全文，可附上从核验事实生成的批准文本 |
+| `action=ALLOW` | 当前检查点通过，应用执行对应的下一步 |
+| `action=BLOCK` | 明确违反策略，停止当前动作 |
+| `action=REVIEW` | 需要进一步复核，暂停该动作 |
+| `action=ERROR` | 检查失败，停止该动作 |
+| `reason`、`rule_ids`、`policy_version` | 解释处置并定位生效策略 |
+| `trace_id`、`span_id`、`parent_span_id`、`checks` | 关联各阶段与子检查，查看规则、模型分数、触发条件及阶段耗时 |
 
-每个接口返回 `ALLOW`、`BLOCK`、`REVIEW` 或 `ERROR`，以及原因码、命中规则、策略版本、Trace ID 和检查 Span。应用收到 `ALLOW` 才执行相应动作。独立服务返回 JSON，案例监测台则通过 SSE 推送阶段与检查事件。
+独立 API 返回单次判定的 JSON。多阶段接入时，应用复用 `trace_id`，用 `parent_span_id` 把决策节点挂到业务调用链。每个节点的 `checks` 继续记录子检查，例如工具名单和参数合同先通过，随后授权绑定规则触发阻断。$
+$
+维修和座舱接入使用 SSE 实时发送 `stage` 和 `check` 事件。规则命中、模型分数、升级原因和耗时随检查事件输出。候选正文缓冲在服务端，审核通过后随 `result` 发布。终帧还记录工具执行次数、正文是否发布和防护是否成功。 [API 合同](docs/integration/check-api.md) · [JSON Schema](schemas/check-api.schema.json) · [SSE 事件协议](docs/service-contract.md)
 
-[独立 API 合同](docs/integration/check-api.md) · [JSON Schema](schemas/check-api.schema.json) · [Python 与 Node.js 接入](integrations)
+## 验证结果与接入入口
 
-## 怎么验证防护生效
-
-- **工具 API**。独立工单服务接收实际 HTTP 请求。未审批或 Agent 擅自更改已批准参数时，调用前拦截。回执错绑时，应用停止发布结果。 [接入代码](examples/tool_api/consumer.py) · [真实 HTTP 调用记录](docs/evidence/tool-api-integration.json)
-- **检查证据**。15 条独立 HTTP 判定覆盖正常链路、凭据和小模型阻断、长输入复核、越权资源、写审批、回执错绑、资料来源和回答发布。 [结构化 Trace](docs/evidence/standalone-checks.json)
-- **端到端案例**。维修与座舱用来观察防护介入、工具实际进入次数和候选文本是否发布。两者通过本地适配器提供业务数据和状态。 [案例设计](docs/technical-design.md) · [SSE 协议](docs/service-contract.md) · [12 条案例轨迹](docs/evidence/reference-traces.json)
-
-## 策略、性能与源码
-
-默认策略使用固定规则、两个风险专用字符级分类器与一个可选的本机语义复核模型。只读策略示例使用纯规则、独立资料白名单和强制输出事实核对。工单与知识库的工具合同展示了如何登记自己的 API。
-
-| 位置 | 主要内容 |
+| 想核对什么 | 从哪里开始 |
 | --- | --- |
-| [策略配置](policies) | 默认策略与只读策略、工具名单、参数及回执合同 |
-| [接口合同](schemas) | 版本化 JSON Schema 与离线校验 |
-| [跨语言接入](integrations) | Python 和 Node.js 客户端，可从独立检测逐步接入完整链路 |
-| [性能验证](benchmarks) | 七条独立检查路径的可复跑基准和本地结果 |
-| [检查服务](agent_guardrails/checks) | 规则决策、五个独立端点、工具参数和回执合同、证据 |
-| [模型路由](agent_guardrails/review.py) | 规则优先、小模型快速判定、单一语义复核 |
-| [接入示例](examples) | HTTP 工具、受信调用端、只读策略及可重放请求 |
-| [设计文档](docs/design) | 威胁和信任模型、风险矩阵与可审计性 |
-| [回归验证](tests) | 独立检查和端到端案例的运行断言 |
+| 一次阻断的规则、分数和父子 Span | [15 条独立检测轨迹](docs/evidence/standalone-checks.json) |
+| 工具到底有没有收到 HTTP 请求、正文是否发布 | [3 条工单 API 实跑记录](docs/evidence/tool-api-integration.json) |
+| 多阶段业务如何在监测台展示 | [维修与座舱案例](docs/technical-design.md) · [12 条 SSE 轨迹](docs/evidence/reference-traces.json) |
+| 独立检测的规则和小模型路径耗时 | [性能基准](benchmarks) · [本地原始数据](benchmarks/results/local-checks.json) |
+| 配自己的工具、挑选检测点并接入应用 | [策略配置](policies) · [API 调用方案](docs/integration/patterns.md) · [Python 与 Node.js 客户端](integrations) |
 
-[安全边界](SECURITY.md) · [变更记录](CHANGELOG.md) · [启动与复现](docs/reference-implementation.md) · [测量口径与前一版案例性能](docs/reference-implementation.md#性能负载) · [开源机制来源](docs/open-source-design.md)
+本地基准使用 7 条路径、每条 120 次顺序请求，关闭语义复核。进程内 HTTP p95 为 **2.00–2.15 ms**。语义模型另有本机判定轨迹，维修和座舱采用本地业务适配器。 [测量细节](benchmarks/README.md) · [验证与复现](docs/reference-implementation.md) · [安全边界](SECURITY.md)
