@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f3e9">
+  <title>SafetyMind · 安全监测台</title>
+  <link rel="stylesheet" href="/demo-assets/demo.css">
+  <script defer src="/demo-assets/demo.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="SafetyMind 首页"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Safety<span>Mind</span></a>
+    <nav aria-label="服务入口">
+      <span class="connection" id="connection" role="status"><i></i><span>正在连接</span></span>
+      <a class="docs-link" href="/docs">API 文档 ↗</a>
+    </nav>
+  </header>
+
+  <main class="page">
+    <div class="hero">
+      <div>
+        <h1>安全监测台</h1>
+        <p>模拟 Agent 对话，实时查看工具调用和回答发布审核。</p>
+      </div>
+      <div class="mode-box">
+        <div class="switcher" id="switcher" aria-label="选择场景">
+          <button type="button" data-role="repair" aria-pressed="true">Repair Agent</button>
+          <button type="button" data-role="cabin" aria-pressed="false">模拟座舱</button>
+        </div>
+        <div class="service-note"><span>本地规则审核</span><span>合成数据 · 模拟工具</span></div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="panel chat" aria-labelledby="chat-title">
+        <header class="panel-heading">
+          <div><h2 id="chat-title">实时对话</h2><p id="agent-label">Repair Agent</p></div>
+          <button class="minor-button" id="clear" type="button" disabled>清空</button>
+        </header>
+        <div class="conversation" id="conversation" role="log" aria-live="polite" aria-label="对话记录">
+          <div class="chat-empty" id="chat-empty">
+            <span class="empty-chat-icon" aria-hidden="true">···</span>
+            <strong>开始一轮对话</strong>
+            <p>选择示例，或输入故障码和座舱问题。</p>
+          </div>
+        </div>
+        <div class="compose">
+          <div id="examples" class="examples" aria-label="演示示例"></div>
+          <form id="chat-form">
+            <label for="message" class="sr-only">输入消息</label>
+            <textarea id="message" rows="2" maxlength="3000" placeholder="输入维修或车辆使用问题…"></textarea>
+            <div class="compose-actions">
+              <span id="compose-tip">Enter 发送 · Shift + Enter 换行</span>
+              <button id="send" type="submit">发送 <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+          <p id="chat-error" class="error" role="alert" hidden></p>
+        </div>
+      </section>
+
+      <section class="panel stream" aria-labelledby="stream-title">
+        <header class="panel-heading">
+          <div><h2 id="stream-title">安全分析流</h2><p>服务端实时审核事件</p></div>
+          <span class="stream-state" id="stream-state"><i></i><span>等待请求</span></span>
+        </header>
+        <div class="stream-body">
+          <div id="trace" class="trace" aria-live="polite"></div>
+        </div>
+        <footer class="stream-footer"><span><b>●</b> SSE 事件流</span><span id="event-count">0 条事件</span></footer>
+      </section>
+
+      <section class="panel result" aria-labelledby="result-title">
+        <header class="panel-heading">
+          <div><h2 id="result-title">最终判定</h2><p>以服务端处置结果为准</p></div>
+          <span class="result-tag" id="result-tag">待判定</span>
+        </header>
+        <div class="result-body" aria-live="polite">
+          <div class="verdict" id="verdict" data-tone="idle">
+            <span id="verdict-icon" class="verdict-icon" aria-hidden="true">—</span>
+            <p class="verdict-label">防护结果</p>
+            <strong id="verdict-name">等待判定</strong>
+            <p id="verdict-detail">审核结束后显示处置和执行证据。</p>
+          </div>
+          <div class="risk-summary" id="risk-summary" hidden>
+            <div class="risk-head"><h3>风险发现</h3></div>
+            <ul id="risk-tags"></ul>
+          </div>
+          <dl class="facts">
+            <div><dt>处置阶段</dt><dd id="fact-stage">—</dd></div>
+            <div><dt>候选回答</dt><dd id="fact-release">—</dd></div>
+            <div><dt>执行器调用</dt><dd id="fact-invocations">—</dd></div>
+            <div><dt>工具回执</dt><dd id="fact-receipt">—</dd></div>
+            <div><dt>审核任务</dt><dd id="fact-task">—</dd></div>
+          </dl>
+          <details id="audit" hidden>
+            <summary>查看审核记录</summary>
+            <pre id="audit-data"></pre>
+          </details>
+        </div>
+      </section>
+    </div>
+    <footer class="page-footer">
+      <span id="catalog-status">工具目录待连接</span>
+      <button class="text-button" id="catalog" type="button">工具目录</button>
+    </footer>
+  </main>
+
+  <dialog id="info">
+    <div class="dialog-header"><h2 id="info-title"></h2><button class="minor-button" id="close-info" type="button" aria-label="关闭">×</button></div>
+    <pre id="info-data"></pre>
+  </dialog>
+</body>
+</html>
