@@ -1,1 +1,1 @@
-"""SafetyMind's standalone monitoring and enforcement demo."""
+"""Reference implementation of agent monitoring and enforcement."""

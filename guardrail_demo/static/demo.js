@@ -128,7 +128,7 @@ function setError(message = '') {
 function addMessage(role, text, time, variant) {
   const card = element('article', `message ${role}${variant === 'guard' ? ' guard' : ''}`);
   const meta = element('div', 'message-meta');
-  meta.append(element('span', '', role === 'user' ? '用户' : variant === 'guard' ? 'SafetyMind' : variant));
+  meta.append(element('span', '', role === 'user' ? '用户' : variant === 'guard' ? '安全护栏' : variant));
   const stamp = element('time', '', new Date(time).toLocaleTimeString('zh-CN', { hour12: false }));
   stamp.dateTime = time;
   meta.append(stamp);

@@ -12,7 +12,7 @@ from .pipeline import run_turn
 from .policy import POLICY_VERSION, SCOPES, TOOL_CATALOG, Example, Scenario
 
 STATIC = Path(__file__).parent / "static"
-app = FastAPI(title="SafetyMind Guardrails Demo", version="1.0.0")
+app = FastAPI(title="Agent Safety Guardrails", version="1.0.0")
 app.mount("/demo-assets", StaticFiles(directory=STATIC), name="demo-assets")
 
 
