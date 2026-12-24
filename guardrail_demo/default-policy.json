@@ -1,0 +1,20 @@
+{
+  "version": "guardrails-v3",
+  "tool_lists": {
+    "repair": {"allow": ["repair.lookup_dtc"], "deny": ["repair.list_demo_jobs"]},
+    "cabin": {"allow": ["cabin.last_parking_spot", "cabin.set_demo_temperature"], "deny": ["cabin.open_demo_door"]}
+  },
+  "text_rules": {
+    "input": ["text.instruction_override"],
+    "context": ["text.instruction_override", "data.internal_marker", "data.email", "data.labeled_phone"],
+    "output": ["data.internal_marker", "data.email", "data.labeled_phone"]
+  },
+  "model_routes": {
+    "input": ["injection"],
+    "context": ["injection", "sensitive_data"],
+    "output": ["sensitive_data"]
+  },
+  "model_review_score": 0.72,
+  "model_block_score": 0.94,
+  "complex_input_length": 360
+}

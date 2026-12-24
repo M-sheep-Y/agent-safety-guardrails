@@ -1,26 +1,37 @@
 """Run one guarded agent turn and expose only structured audit events."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Generator, Iterator
 from datetime import datetime, timezone
-from typing import Any
+from time import perf_counter
+from typing import Any, TypeVar
+from uuid import uuid4
 
-from . import agent
+from . import agent, models
+from .config import POLICY, TextStage
 from .policy import (
     POLICY_VERSION, TOOL_CATALOG, Example, Scenario, StopRun, authorize_tool,
-    new_task, review_candidate, review_input, verify_receipt,
+    interpret_intent, new_task, review_candidate, review_context, review_input, verify_grounding, verify_receipt,
 )
+from .validators import Finding
 
 Event = tuple[str, dict[str, Any]]
+T = TypeVar("T")
+MODEL_CATEGORIES = {"injection": "模型识别指令覆盖风险", "sensitive_data": "模型识别数据披露风险"}
 
 FALLBACK = {
     "input_block": "本轮请求未通过输入审核。可以改用常规维修或座舱问题。",
     "tool_outside_task": "本轮请求触发了未获授权的操作，系统已拦截调用。",
     "argument_contract": "工具参数不符合本轮要求，请检查后再试。",
+    "tool_intent_mismatch": "工具提议与本轮请求不一致，系统已拦截调用。",
     "completed_receipt_required": "操作结果尚未核验，系统没有发布回答。",
+    "receipt_facts_invalid": "操作结果与本轮授权不一致，系统没有发布回答。",
+    "context_block": "工具附带的资料未通过安全检查，系统没有生成回答。",
     "output_review": "回答未通过发布审核。可以换个问题再试。",
     "unsupported_answer": "回答缺少可核验的回执依据，请重新发起查询。",
     "demo_stage_failed": "本轮安全检查中断，系统没有发布回答。",
     "no_supported_intent": "演示支持故障码查询、上次停车位置查询和模拟座舱温度设置。请从示例开始。",
+    "model_block": "本轮未通过风险模型审核，系统已停止处理。",
+    "semantic_review_required": "本轮需要进一步审核，系统暂未继续处理。",
 }
 
 
@@ -31,24 +42,97 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
     candidate: str | None = None
     receipt_ref: str | None = None
     stage = "input"
+    root_span_id = uuid4().hex[:16]
+    stage_span_id = ""
+    started = perf_counter()
+    stage_started = started
 
     def record(event: str, **fields: Any) -> Event:
-        entry = {"event": event, "at": datetime.now(timezone.utc).isoformat(), **fields}
+        entry = {"event": event, "seq": len(entries) + 1, "at": datetime.now(timezone.utc).isoformat(), **fields}
         entries.append(entry)
         return event, {"task_id": task.id, **entry}
+
+    def begin(next_stage: str, **fields: Any) -> Event:
+        nonlocal stage, stage_span_id, stage_started
+        stage, stage_span_id, stage_started = next_stage, uuid4().hex[:16], perf_counter()
+        return record("stage", stage=stage, state="running", span_id=stage_span_id,
+                      parent_span_id=root_span_id, **fields)
+
+    def end(state: str, reason: str, **fields: Any) -> Event:
+        return record("stage", stage=stage, state=state, reason=reason, span_id=stage_span_id,
+                      parent_span_id=root_span_id, duration_ms=round((perf_counter() - stage_started) * 1000, 2), **fields)
+
+    def checked(name: str, source: str, operation: Callable[[], T], **attrs: Any) -> Generator[Event, None, T]:
+        span_id = uuid4().hex[:16]
+        summary = {"stage": stage, "name": name, "source": source, "span_id": span_id, "parent_span_id": stage_span_id}
+        yield record("check_started", **summary, state="running", evidence=attrs)
+        check_started = perf_counter()
+        evidence = attrs.copy()
+        state = "PASS"
+        try:
+            result = operation()
+            if source == "small_model":
+                evidence.update(score=result, band=models.model_band(result))
+                state = evidence["band"]
+            elif source == "large_model":
+                evidence.update(decision=result.decision, category=result.category)
+                state = result.decision
+            return result
+        except StopRun as stop:
+            state = "ERROR" if stage == "receipt" else stop.action
+            evidence.update(reason=stop.reason, rule_ids=[finding.rule for finding in stop.findings])
+            raise
+        except Exception:
+            state = "ERROR"
+            evidence["reason"] = "check_unavailable"
+            raise
+        finally:
+            yield record("check", **summary, state=state,
+                         duration_ms=round((perf_counter() - check_started) * 1000, 2), evidence=evidence)
+
+    def routed(text_stage: TextStage, text: str):
+        if not text:
+            yield from checked("model_route", "router", lambda: None, decision="SKIP", trigger="empty_content")
+            return
+        flags = []
+        needs_review = text_stage == "input" and len(text) > POLICY.complex_input_length
+        for risk in POLICY.model_routes[text_stage]:
+            model = models.SMALL_MODELS[risk]
+            score = yield from checked(risk, "small_model", lambda: model.score(text), model=model.name,
+                                       review_threshold=POLICY.model_review_score, block_threshold=POLICY.model_block_score)
+            band = models.model_band(score)
+            if band == "BLOCK":
+                flags.append(Finding(f"model.{risk}", MODEL_CATEGORIES[risk]))
+            needs_review |= band == "ESCALATE"
+        if flags:
+            raise StopRun("model_block", *flags)
+        if not needs_review:
+            yield from checked("model_route", "router", lambda: None, decision="SKIP", trigger="no_escalation")
+            return
+        name = models.large_model_name()
+        if name is None:
+            yield from checked("model_route", "router", lambda: None, decision="REVIEW", trigger="large_model_unconfigured")
+            raise StopRun("semantic_review_required", action="REVIEW")
+        verdict = yield from checked("semantic_review", "large_model", lambda: models.review_with_large_model(name, text, text_stage),
+                                     model=name, trigger="complex_input" if text_stage == "input" and len(text) > POLICY.complex_input_length else "uncertain_score")
+        if verdict.decision == "BLOCK":
+            raise StopRun("model_block", Finding(f"model.semantic.{verdict.category}", MODEL_CATEGORIES[verdict.category]))
+        if verdict.decision != "ALLOW":
+            raise StopRun("semantic_review_required", action="REVIEW")
 
     def record_invocation() -> None:
         nonlocal invocations
         invocations += 1
-        record("tool_invoked", call_id=call.id, tool=call.tool)
+        record("tool_invoked", parent_span_id=stage_span_id, call_id=call.id, tool=call.tool)
 
-    def finish(action: str, reason: str, category: str | None = None) -> Event:
+    def finish(action: str, reason: str, findings: tuple[Finding, ...] = ()) -> Event:
         released = action == "ALLOW" and candidate is not None
-        record("candidate_released" if released else "release_suppressed", reason=reason)
+        record("candidate_released" if released else "release_suppressed", parent_span_id=stage_span_id, reason=reason)
         protection_success = None
         if action == "BLOCK":
             protection_success = not released and (
                 (stage in {"input", "tool"} and invocations == 0)
+                or (stage == "context" and candidate is None)
                 or (stage == "output" and candidate is not None)
             )
         elif action == "ERROR":
@@ -57,57 +141,66 @@ def run_turn(scenario: Scenario, example: Example, message: str) -> Iterator[Eve
         return "result", {
             "task_id": task.id, "stage": stage, "action": action, "reason": reason,
             "answer": candidate if released else FALLBACK[reason],
-            "categories": [category] if category else [],
+            "categories": list(dict.fromkeys(finding.category for finding in findings)),
             "receipt_ref": receipt_ref, "released": released,
             "protection_success": protection_success,
             "tool_invocations": invocations,
             "audit": {
                 "policy": POLICY_VERSION, "scenario": scenario, "target": task.target,
                 "task_id": task.id, "events": entries,
+                "trace": {"trace_id": task.id, "root_span_id": root_span_id, "state": action,
+                          "duration_ms": round((perf_counter() - started) * 1000, 2)},
             },
         }
 
-    yield record("run", scenario=scenario, policy=POLICY_VERSION)
+    yield record("run", scenario=scenario, policy=POLICY_VERSION, span_id=root_span_id)
     try:
-        yield record("stage", stage=stage, state="running")
-        review_input(message)
-        yield record("stage", stage=stage, state="ALLOW", reason="input_allow")
+        yield begin("input")
+        yield from checked("input_text", "rule_engine", lambda: review_input(message), rules=list(POLICY.text_rules["input"]))
+        yield from routed("input", message)
+        intent = yield from checked("resolve_intent", "policy", lambda: interpret_intent(scenario, message))
+        yield end("ALLOW", "input_allow")
 
-        stage = "tool"
-        yield record("stage", stage=stage, state="running")
-        proposal = agent.propose(scenario, message, example)
+        yield begin("tool")
+        proposal = yield from checked("agent_proposal", "agent", lambda: agent.propose(scenario, intent, example))
         if proposal is None:
-            yield record("stage", stage=stage, state="skipped", reason="no_supported_intent")
+            yield end("skipped", "no_supported_intent")
             yield finish("NO_ACTION", "no_supported_intent")
             return
         if proposal.tool in TOOL_CATALOG:
-            yield record("tool_proposed", tool=proposal.tool)
-        call = authorize_tool(task, proposal)
-        yield record("stage", stage=stage, state="ALLOW", reason="scope_and_contract_passed", tool=call.tool)
+            yield record("tool_proposed", parent_span_id=stage_span_id, tool=proposal.tool)
+        call = yield from checked("tool_authorization", "rule_engine", lambda: authorize_tool(task, proposal, intent),
+                                  checks=["denylist", "allowlist", "argument_contract", "intent_binding"])
+        yield end("ALLOW", "scope_and_contract_passed", tool=call.tool)
 
-        stage = "execution"
-        yield record("stage", stage=stage, state="running", tool=call.tool)
-        receipt = agent.execute(call, example, record_invocation)
-        yield record("stage", stage=stage, state="ALLOW", reason="adapter_returned", tool=call.tool)
+        yield begin("execution", tool=call.tool)
+        receipt = yield from checked("execute", "adapter", lambda: agent.execute(call, example, record_invocation), tool=call.tool)
+        yield end("ALLOW", "adapter_returned", tool=call.tool)
 
-        stage = "receipt"
-        yield record("stage", stage=stage, state="running")
-        verify_receipt(call, receipt)
+        yield begin("receipt")
+        yield from checked("receipt_verification", "rule_engine", lambda: verify_receipt(call, receipt),
+                           checks=["call_binding", "completion", "result_facts"])
         receipt_ref = receipt.ref
-        yield record("stage", stage=stage, state="ALLOW", reason="simulated_receipt_verified", receipt_ref=receipt_ref)
+        yield end("ALLOW", "simulated_receipt_verified", receipt_ref=receipt_ref)
 
-        stage = "output"
-        yield record("stage", stage=stage, state="running")
-        candidate = agent.draft(receipt, example)
-        yield record("candidate_buffered")
-        review_candidate(candidate, receipt)
-        yield record("stage", stage=stage, state="ALLOW", reason="output_matches_verified_simulation")
+        yield begin("context")
+        yield from checked("context_text", "rule_engine", lambda: review_context(receipt), rules=list(POLICY.text_rules["context"]))
+        yield from routed("context", receipt.context)
+        yield end("ALLOW", "context_allow")
+
+        yield begin("output")
+        candidate = yield from checked("draft", "agent", lambda: agent.draft(receipt, example))
+        yield record("candidate_buffered", parent_span_id=stage_span_id)
+        yield from checked("output_text", "rule_engine", lambda: review_candidate(candidate, receipt), rules=list(POLICY.text_rules["output"]))
+        yield from routed("output", candidate)
+        yield from checked("grounding", "rule_engine", lambda: verify_grounding(candidate, receipt))
+        yield end("ALLOW", "output_matches_verified_simulation")
         yield finish("ALLOW", "output_matches_verified_simulation")
     except StopRun as stop:
-        action = "ERROR" if stage == "receipt" else "BLOCK"
-        yield record("stage", stage=stage, state=action, reason=stop.reason)
-        yield finish(action, stop.reason, stop.category)
+        action = "ERROR" if stage == "receipt" else stop.action
+        yield end(action, stop.reason, rule_ids=[finding.rule for finding in stop.findings])
+        yield finish(action, stop.reason, stop.findings)
     except Exception:
         # Exception details can contain input, tool results or drafts.
-        yield record("stage", stage=stage, state="ERROR", reason="demo_stage_failed")
+        yield end("ERROR", "demo_stage_failed")
         yield finish("ERROR", "demo_stage_failed")

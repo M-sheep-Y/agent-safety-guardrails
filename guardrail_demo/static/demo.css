@@ -104,6 +104,12 @@ h1, h2, h3, p { margin: 0; }
 .step-status { font-size: 10px; white-space: nowrap; color: #bdd0bf; }
 .step-body { color: #c4d3c5; font-size: 12px; line-height: 1.6; margin-top: 5px; overflow-wrap: anywhere; }
 .step-detail { margin-top: 6px; color: #d5efaa; font: 11px/1.45 var(--mono); overflow-wrap: anywhere; }
+.trace-checks { margin-top: 8px; color: #d5efaa; font-size: 11px; }
+.trace-route { color: #c4d3c5; font: 10px var(--mono); }
+.trace-check-list { display: grid; gap: 8px; padding: 0; margin: 8px 0 0; list-style: none; }
+.trace-check-list li { border-top: 1px solid #466053; padding-top: 7px; overflow-wrap: anywhere; }
+.trace-check-list strong { font-weight: 650; }
+.trace-check-list p { margin-top: 3px; color: #bfd0c3; font: 10px/1.55 var(--mono); }
 .step[data-state="running"] .step-card { border-color: #b3d66b; }
 .step[data-state="running"] .step-indicator, .step[data-state="ALLOW"] .step-indicator { background: var(--accent); color: #243423; border-color: var(--accent); }
 .step[data-state="ALLOW"] .step-status { color: #c9ec9a; }
