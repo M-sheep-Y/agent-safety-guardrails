@@ -1,0 +1,540 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent Guardrail Checks",
+  "$defs": {
+    "CheckEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "span_id": {
+          "pattern": "^[a-f0-9]{16}$",
+          "title": "Span Id",
+          "type": "string"
+        },
+        "parent_span_id": {
+          "pattern": "^[a-f0-9]{16}$",
+          "title": "Parent Span Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "evidence": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "title": "Evidence",
+          "type": "object"
+        }
+      },
+      "required": [
+        "span_id",
+        "parent_span_id",
+        "name",
+        "source",
+        "state",
+        "duration_ms",
+        "evidence"
+      ],
+      "title": "CheckEvidence",
+      "type": "object"
+    },
+    "ContextRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Id"
+        },
+        "parent_span_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Span Id"
+        },
+        "source": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "text"
+      ],
+      "title": "ContextRequest",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "pattern": "^[a-f0-9]{32}$",
+          "title": "Trace Id",
+          "type": "string"
+        },
+        "span_id": {
+          "pattern": "^[a-f0-9]{16}$",
+          "title": "Span Id",
+          "type": "string"
+        },
+        "parent_span_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Span Id"
+        },
+        "stage": {
+          "enum": [
+            "input",
+            "tool",
+            "receipt",
+            "context",
+            "output"
+          ],
+          "title": "Stage",
+          "type": "string"
+        },
+        "policy_version": {
+          "title": "Policy Version",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "ALLOW",
+            "BLOCK",
+            "REVIEW",
+            "ERROR"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "rule_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rule Ids",
+          "type": "array"
+        },
+        "duration_ms": {
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/CheckEvidence"
+          },
+          "title": "Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "trace_id",
+        "span_id",
+        "parent_span_id",
+        "stage",
+        "policy_version",
+        "action",
+        "reason",
+        "rule_ids",
+        "duration_ms",
+        "checks"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "ExpectedReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "tool": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Tool",
+          "type": "string"
+        },
+        "resource": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Resource",
+          "type": "string"
+        },
+        "bound_result": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "Bound Result",
+          "type": "object"
+        }
+      },
+      "required": [
+        "call_id",
+        "tool",
+        "resource"
+      ],
+      "title": "ExpectedReceipt",
+      "type": "object"
+    },
+    "InputRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Id"
+        },
+        "parent_span_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Span Id"
+        },
+        "text": {
+          "maxLength": 3000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "InputRequest",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "OutputRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Id"
+        },
+        "parent_span_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Span Id"
+        },
+        "candidate": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Candidate",
+          "type": "string"
+        },
+        "approved_text": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved Text"
+        }
+      },
+      "required": [
+        "candidate"
+      ],
+      "title": "OutputRequest",
+      "type": "object"
+    },
+    "Proposal": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Tool",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "maxProperties": 32,
+          "title": "Arguments",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "title": "Proposal",
+      "type": "object"
+    },
+    "Receipt": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Call Id",
+          "type": "string"
+        },
+        "tool": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Tool",
+          "type": "string"
+        },
+        "resource": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Resource",
+          "type": "string"
+        },
+        "completed": {
+          "title": "Completed",
+          "type": "boolean"
+        },
+        "result": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "maxProperties": 32,
+          "title": "Result",
+          "type": "object"
+        }
+      },
+      "required": [
+        "call_id",
+        "tool",
+        "resource",
+        "completed",
+        "result"
+      ],
+      "title": "Receipt",
+      "type": "object"
+    },
+    "ReceiptRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Id"
+        },
+        "parent_span_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Span Id"
+        },
+        "expected": {
+          "$ref": "#/$defs/ExpectedReceipt"
+        },
+        "receipt": {
+          "$ref": "#/$defs/Receipt"
+        }
+      },
+      "required": [
+        "expected",
+        "receipt"
+      ],
+      "title": "ReceiptRequest",
+      "type": "object"
+    },
+    "Scope": {
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Tool",
+          "type": "string"
+        },
+        "resource": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$",
+          "title": "Resource",
+          "type": "string"
+        },
+        "approved_write": {
+          "default": false,
+          "title": "Approved Write",
+          "type": "boolean"
+        },
+        "bound_arguments": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "Bound Arguments",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tool",
+        "resource"
+      ],
+      "title": "Scope",
+      "type": "object"
+    },
+    "ToolRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "trace_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trace Id"
+        },
+        "parent_span_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Span Id"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        }
+      },
+      "required": [
+        "scope",
+        "proposal"
+      ],
+      "title": "ToolRequest",
+      "type": "object"
+    }
+  }
+}

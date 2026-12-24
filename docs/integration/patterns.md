@@ -24,4 +24,4 @@ RAG 或工具适配器在取得资料时写入来源标识。将来源和正文�
 | 分层内容审核 | 确定性规则、小模型和可选语义复核 | 开放文本输入、上下文及输出 |
 | 执行授权和回执核验 | 工具黑白名单、参数合同、任务资源绑定、写审批、回执事实 | 有业务副作用的工具 API |
 
-通过 `GUARDRAILS_CHECK_POLICY_PATH` 选择一个由运营方维护的本地文件。阶段接口的调用者无法在请求中替换工具目录、验证合同或路由配置。 [只读策略样例](../../examples/policies/knowledge-readonly.json) · [默认工具合同](../../agent_guardrails/checks/default-policy.json)
+通过 `GUARDRAILS_CHECK_POLICY_PATH` 选择一个由运营方维护的本地文件。阶段接口的调用者无法在请求中替换工具目录、验证合同或路由配置。 [只读策略样例](../../policies/knowledge-readonly.json) · [默认工具合同](../../policies/default.json)

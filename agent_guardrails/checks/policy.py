@@ -69,9 +69,10 @@ class CheckPolicy(TextPolicy):
         return self
 
 
-POLICY = CheckPolicy.model_validate_json(Path(
-    os.environ.get("GUARDRAILS_CHECK_POLICY_PATH") or Path(__file__).with_name("default-policy.json")
-).read_bytes())
+DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "policies" / "default.json"
+POLICY = CheckPolicy.model_validate_json(
+    Path(os.environ.get("GUARDRAILS_CHECK_POLICY_PATH") or DEFAULT_POLICY).read_bytes()
+)
 
 ARGUMENT_CONTRACTS = {
     tool: Draft202012Validator(contract.arguments) for tool, contract in POLICY.tool_contracts.items()

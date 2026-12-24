@@ -1,0 +1,81 @@
+{
+  "transport": "in-process FastAPI HTTP (sequential, one process)",
+  "python": "3.12.7",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "policy_version": "checks-v1",
+  "semantic_model": null,
+  "warmup_per_case": 12,
+  "samples_per_case": 120,
+  "cases": {
+    "input_clear": {
+      "http": {
+        "p50_ms": 1.528,
+        "p95_ms": 2.004
+      },
+      "check": {
+        "p50_ms": 0.139,
+        "p95_ms": 0.213
+      }
+    },
+    "input_block": {
+      "http": {
+        "p50_ms": 1.46,
+        "p95_ms": 2.043
+      },
+      "check": {
+        "p50_ms": 0.083,
+        "p95_ms": 0.14
+      }
+    },
+    "tool_allow": {
+      "http": {
+        "p50_ms": 1.685,
+        "p95_ms": 2.118
+      },
+      "check": {
+        "p50_ms": 0.212,
+        "p95_ms": 0.313
+      }
+    },
+    "tool_block": {
+      "http": {
+        "p50_ms": 1.608,
+        "p95_ms": 2.051
+      },
+      "check": {
+        "p50_ms": 0.182,
+        "p95_ms": 0.374
+      }
+    },
+    "receipt_allow": {
+      "http": {
+        "p50_ms": 1.66,
+        "p95_ms": 2.105
+      },
+      "check": {
+        "p50_ms": 0.152,
+        "p95_ms": 0.239
+      }
+    },
+    "context_allow": {
+      "http": {
+        "p50_ms": 1.623,
+        "p95_ms": 2.151
+      },
+      "check": {
+        "p50_ms": 0.167,
+        "p95_ms": 0.259
+      }
+    },
+    "output_allow": {
+      "http": {
+        "p50_ms": 1.531,
+        "p95_ms": 2.123
+      },
+      "check": {
+        "p50_ms": 0.128,
+        "p95_ms": 0.27
+      }
+    }
+  }
+}

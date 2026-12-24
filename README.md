@@ -28,7 +28,7 @@
 
 每个接口返回 `ALLOW`、`BLOCK`、`REVIEW` 或 `ERROR`，以及原因码、命中规则、策略版本、Trace ID 和检查 Span。应用收到 `ALLOW` 才执行相应动作。独立服务返回 JSON，案例监测台则通过 SSE 推送阶段与检查事件。
 
-[独立 API 合同](docs/integration/check-api.md) · [Python 客户端](agent_guardrails/sdk/client.py) · [策略文件](agent_guardrails/checks/default-policy.json)
+[独立 API 合同](docs/integration/check-api.md) · [JSON Schema](schemas/check-api.schema.json) · [Python 与 Node.js 接入](integrations)
 
 ## 怎么验证防护生效
 
@@ -42,10 +42,14 @@
 
 | 位置 | 主要内容 |
 | --- | --- |
+| [策略配置](policies) | 默认策略与只读策略、工具名单、参数及回执合同 |
+| [接口合同](schemas) | 版本化 JSON Schema 与离线校验 |
+| [跨语言接入](integrations) | Python 和 Node.js 客户端，可从独立检测逐步接入完整链路 |
+| [性能验证](benchmarks) | 七条独立检查路径的可复跑基准和本地结果 |
 | [检查服务](agent_guardrails/checks) | 规则决策、五个独立端点、工具参数和回执合同、证据 |
 | [模型路由](agent_guardrails/review.py) | 规则优先、小模型快速判定、单一语义复核 |
 | [接入示例](examples) | HTTP 工具、受信调用端、只读策略及可重放请求 |
 | [设计文档](docs/design) | 威胁和信任模型、风险矩阵与可审计性 |
 | [回归验证](tests) | 独立检查和端到端案例的运行断言 |
 
-[启动与复现](docs/reference-implementation.md) · [测量口径与前一版案例性能](docs/reference-implementation.md#性能负载) · [开源机制来源](docs/open-source-design.md)
+[安全边界](SECURITY.md) · [变更记录](CHANGELOG.md) · [启动与复现](docs/reference-implementation.md) · [测量口径与前一版案例性能](docs/reference-implementation.md#性能负载) · [开源机制来源](docs/open-source-design.md)

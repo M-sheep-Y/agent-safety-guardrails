@@ -12,3 +12,4 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - run: node --test integrations/node/client.test.mjs

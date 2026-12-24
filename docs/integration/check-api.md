@@ -47,4 +47,4 @@
 
 决策响应只承载元数据，原文、参数及回执内容由各自的应用边界持有。SDK 在断连、无法解析或关联不一致时停止调用方的下一步。写操作执行后如果回执校验失败，应用应保留待核对状态并停止发布完成结论。
 
-[检查响应原始记录](../evidence/standalone-checks.json) · [可重放请求](../../examples/requests/checks.http)
+[请求与响应 JSON Schema](../../schemas/check-api.schema.json) · [检查响应原始记录](../evidence/standalone-checks.json) · [可重放请求](../../examples/requests/checks.http)

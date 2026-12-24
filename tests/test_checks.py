@@ -67,7 +67,7 @@ def test_policy_can_require_evidence(monkeypatch):
 
 
 def test_operator_can_load_readonly_policy():
-    path = Path(__file__).parent.parent / "examples" / "policies" / "knowledge-readonly.json"
+    path = Path(__file__).parent.parent / "policies" / "knowledge-readonly.json"
     policy = CheckPolicy.model_validate_json(path.read_bytes())
     assert policy.tool_allow == {"knowledge.search"}
     assert policy.output_evidence_required and not any(policy.model_routes.values())
