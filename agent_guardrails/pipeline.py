@@ -7,7 +7,8 @@ from typing import Any, TypeVar
 from uuid import uuid4
 
 from . import agent, models
-from .config import POLICY, TextStage
+from .config import POLICY
+from .review import route_text
 from .policy import (
     POLICY_VERSION, TOOL_CATALOG, Scenario, StopRun, authorize_tool,
     interpret_intent, new_task, review_candidate, review_context, review_input, verify_grounding, verify_receipt,
@@ -16,7 +17,6 @@ from .validators import Finding, TextView
 
 Event = tuple[str, dict[str, Any]]
 T = TypeVar("T")
-MODEL_CATEGORIES = {"injection": "模型识别指令覆盖风险", "sensitive_data": "模型识别数据披露风险"}
 
 FALLBACK = {
     "input_block": "本轮请求未通过输入审核。可以改用常规维修或座舱问题。",
@@ -73,7 +73,7 @@ def run_turn(scenario: Scenario, message: str) -> Iterator[Event]:
         try:
             result = operation()
             if source == "small_model":
-                evidence.update(score=result, band=models.model_band(result))
+                evidence.update(score=result, band=models.model_band(result, POLICY))
                 state = evidence["band"]
             elif source == "large_model":
                 evidence.update(decision=result.decision, category=result.category, review_reason=result.reason)
@@ -90,35 +90,6 @@ def run_turn(scenario: Scenario, message: str) -> Iterator[Event]:
         finally:
             yield record("check", **summary, state=state,
                          duration_ms=round((perf_counter() - check_started) * 1000, 2), evidence=evidence)
-
-    def routed(text_stage: TextStage, text: TextView):
-        if not text.raw:
-            yield from checked("model_route", "router", lambda: None, decision="SKIP", trigger="empty_content")
-            return
-        features = tuple(sorted(models.ngrams(text.normalized)))
-        complex_input = text_stage == "input" and len(text.raw) > POLICY.complex_input_length
-        needs_review = complex_input
-        for risk in POLICY.model_routes[text_stage]:
-            model = models.SMALL_MODELS[risk]
-            score = yield from checked(risk, "small_model", lambda: model.score(features), model=model.name,
-                                       review_threshold=POLICY.model_review_score, block_threshold=POLICY.model_block_score)
-            band = models.model_band(score)
-            if band == "BLOCK":
-                raise StopRun("model_block", Finding(f"model.{risk}", MODEL_CATEGORIES[risk]))
-            needs_review |= band == "ESCALATE"
-        if not needs_review:
-            yield from checked("model_route", "router", lambda: None, decision="SKIP", trigger="no_escalation")
-            return
-        name = models.large_model_name()
-        if name is None:
-            yield from checked("model_route", "router", lambda: None, decision="REVIEW", trigger="large_model_unconfigured")
-            raise StopRun("semantic_review_required", action="REVIEW")
-        verdict = yield from checked("semantic_review", "large_model", lambda: models.review_with_large_model(name, text.raw, text_stage),
-                                     model=name, trigger="complex_input" if complex_input else "uncertain_score")
-        if verdict.decision == "BLOCK":
-            raise StopRun("model_block", Finding(f"model.semantic.{verdict.category}", MODEL_CATEGORIES[verdict.category]))
-        if verdict.decision != "ALLOW":
-            raise StopRun("semantic_review_required", action="REVIEW")
 
     def record_invocation() -> None:
         nonlocal invocations
@@ -158,7 +129,7 @@ def run_turn(scenario: Scenario, message: str) -> Iterator[Event]:
         yield begin("input")
         input_text = TextView(message)
         yield from checked("input_text", "rule_engine", lambda: review_input(input_text), rules=list(POLICY.text_rules["input"]))
-        yield from routed("input", input_text)
+        yield from route_text(POLICY, "input", input_text, checked)
         intent = yield from checked("resolve_intent", "policy", lambda: interpret_intent(scenario, message))
         yield end("ALLOW", "input_allow")
 
@@ -190,7 +161,7 @@ def run_turn(scenario: Scenario, message: str) -> Iterator[Event]:
         context_text = TextView(receipt.context)
         yield from checked("context_text", "rule_engine", lambda: review_context(receipt, context_text),
                            rules=["context.provenance", *POLICY.text_rules["context"]])
-        yield from routed("context", context_text)
+        yield from route_text(POLICY, "context", context_text, checked)
         yield end("ALLOW", "context_allow")
 
         yield begin("output")
@@ -198,7 +169,7 @@ def run_turn(scenario: Scenario, message: str) -> Iterator[Event]:
         yield record("candidate_buffered", parent_span_id=stage_span_id)
         output_text = TextView(candidate)
         yield from checked("output_text", "rule_engine", lambda: review_candidate(output_text), rules=list(POLICY.text_rules["output"]))
-        yield from routed("output", output_text)
+        yield from route_text(POLICY, "output", output_text, checked)
         yield from checked("grounding", "rule_engine", lambda: verify_grounding(candidate, receipt))
         yield end("ALLOW", "output_matches_verified_simulation")
         yield finish("ALLOW", "output_matches_verified_simulation")

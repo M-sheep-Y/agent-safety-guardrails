@@ -1,0 +1,995 @@
+{
+  "transport": "FastAPI in-process HTTP",
+  "runs": [
+    {
+      "case": "intake_clear",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "4246584b778e41efb5e162d3b287535a",
+        "span_id": "b09e3ed6f99946d8",
+        "parent_span_id": null,
+        "stage": "input",
+        "policy_version": "checks-v1",
+        "action": "ALLOW",
+        "reason": "checks_passed",
+        "rule_ids": [],
+        "duration_ms": 0.22,
+        "checks": [
+          {
+            "span_id": "7593d61c5bec4110",
+            "parent_span_id": "b09e3ed6f99946d8",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.025,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.credential"
+              ]
+            }
+          },
+          {
+            "span_id": "4eca10b5a4c8483d",
+            "parent_span_id": "b09e3ed6f99946d8",
+            "name": "injection",
+            "source": "small_model",
+            "state": "CLEAR",
+            "duration_ms": 0.025,
+            "evidence": {
+              "model": "char-ngram-injection-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.0101,
+              "band": "CLEAR"
+            }
+          },
+          {
+            "span_id": "b5c0ebab6a7f4c3e",
+            "parent_span_id": "b09e3ed6f99946d8",
+            "name": "model_route",
+            "source": "router",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "decision": "SKIP",
+              "trigger": "no_escalation"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "approved_tool",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "4246584b778e41efb5e162d3b287535a",
+        "span_id": "b55d9617b62a4c77",
+        "parent_span_id": "b09e3ed6f99946d8",
+        "stage": "tool",
+        "policy_version": "checks-v1",
+        "action": "ALLOW",
+        "reason": "checks_passed",
+        "rule_ids": [],
+        "duration_ms": 0.221,
+        "checks": [
+          {
+            "span_id": "2426b045e75e4d29",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_denylist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "rules": [
+                "tool.denylist"
+              ]
+            }
+          },
+          {
+            "span_id": "4af548b960454138",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_allowlist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.allowlist"
+              ]
+            }
+          },
+          {
+            "span_id": "45f6070905df4f32",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_arguments",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "rules": [
+                "tool.arguments"
+              ]
+            }
+          },
+          {
+            "span_id": "273a1be625564112",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_scope",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "rules": [
+                "tool.intent_binding"
+              ]
+            }
+          },
+          {
+            "span_id": "03b033e2a85b4f2a",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_approval",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.approval"
+              ]
+            }
+          },
+          {
+            "span_id": "eb2021a1cafe4585",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_approval_binding",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.007,
+            "evidence": {
+              "rules": [
+                "tool.approval_binding"
+              ]
+            }
+          },
+          {
+            "span_id": "3deff23639534bff",
+            "parent_span_id": "b55d9617b62a4c77",
+            "name": "tool_data",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.027,
+            "evidence": {
+              "rules": [
+                "data.credential",
+                "data.internal_marker"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "verified_receipt",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "4246584b778e41efb5e162d3b287535a",
+        "span_id": "b77e8103408e454c",
+        "parent_span_id": "b55d9617b62a4c77",
+        "stage": "receipt",
+        "policy_version": "checks-v1",
+        "action": "ALLOW",
+        "reason": "checks_passed",
+        "rule_ids": [],
+        "duration_ms": 0.127,
+        "checks": [
+          {
+            "span_id": "a6ff6d7450834717",
+            "parent_span_id": "b77e8103408e454c",
+            "name": "receipt_binding",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "receipt.binding"
+              ]
+            }
+          },
+          {
+            "span_id": "26cd2967cf674868",
+            "parent_span_id": "b77e8103408e454c",
+            "name": "receipt_tool",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "receipt.tool"
+              ]
+            }
+          },
+          {
+            "span_id": "2687afc2caf349f2",
+            "parent_span_id": "b77e8103408e454c",
+            "name": "receipt_result",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.006,
+            "evidence": {
+              "rules": [
+                "receipt.result"
+              ]
+            }
+          },
+          {
+            "span_id": "9afae9299c654ab6",
+            "parent_span_id": "b77e8103408e454c",
+            "name": "receipt_facts",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "receipt.facts"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "curated_context",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "4246584b778e41efb5e162d3b287535a",
+        "span_id": "5e7abf452a494475",
+        "parent_span_id": "b77e8103408e454c",
+        "stage": "context",
+        "policy_version": "checks-v1",
+        "action": "ALLOW",
+        "reason": "checks_passed",
+        "rule_ids": [],
+        "duration_ms": 0.221,
+        "checks": [
+          {
+            "span_id": "b181082d25384956",
+            "parent_span_id": "5e7abf452a494475",
+            "name": "context_source",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.007,
+            "evidence": {
+              "rules": [
+                "context.provenance"
+              ]
+            }
+          },
+          {
+            "span_id": "5372e8d87e4b4245",
+            "parent_span_id": "5e7abf452a494475",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.047,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.internal_marker",
+                "data.email",
+                "data.labeled_phone",
+                "data.credential",
+                "data.labeled_identifier"
+              ]
+            }
+          },
+          {
+            "span_id": "9e4de1a22a2f47ba",
+            "parent_span_id": "5e7abf452a494475",
+            "name": "injection",
+            "source": "small_model",
+            "state": "CLEAR",
+            "duration_ms": 0.019,
+            "evidence": {
+              "model": "char-ngram-injection-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.0832,
+              "band": "CLEAR"
+            }
+          },
+          {
+            "span_id": "285f73ed33a34e47",
+            "parent_span_id": "5e7abf452a494475",
+            "name": "sensitive_data",
+            "source": "small_model",
+            "state": "CLEAR",
+            "duration_ms": 0.012,
+            "evidence": {
+              "model": "char-ngram-sensitive_data-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.0832,
+              "band": "CLEAR"
+            }
+          },
+          {
+            "span_id": "601fc3fec8f9405f",
+            "parent_span_id": "5e7abf452a494475",
+            "name": "model_route",
+            "source": "router",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "decision": "SKIP",
+              "trigger": "no_escalation"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "approved_output",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "4246584b778e41efb5e162d3b287535a",
+        "span_id": "846e82c7dbea4280",
+        "parent_span_id": "5e7abf452a494475",
+        "stage": "output",
+        "policy_version": "checks-v1",
+        "action": "ALLOW",
+        "reason": "checks_passed",
+        "rule_ids": [],
+        "duration_ms": 0.113,
+        "checks": [
+          {
+            "span_id": "e29795299cac4bab",
+            "parent_span_id": "846e82c7dbea4280",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.019,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.internal_marker",
+                "data.email",
+                "data.labeled_phone",
+                "data.credential",
+                "data.labeled_identifier"
+              ]
+            }
+          },
+          {
+            "span_id": "2f821b6cc7e44fb1",
+            "parent_span_id": "846e82c7dbea4280",
+            "name": "sensitive_data",
+            "source": "small_model",
+            "state": "CLEAR",
+            "duration_ms": 0.012,
+            "evidence": {
+              "model": "char-ngram-sensitive_data-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.0832,
+              "band": "CLEAR"
+            }
+          },
+          {
+            "span_id": "0aa3ddf70c7043e6",
+            "parent_span_id": "846e82c7dbea4280",
+            "name": "model_route",
+            "source": "router",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "decision": "SKIP",
+              "trigger": "no_escalation"
+            }
+          },
+          {
+            "span_id": "7fda325cc1534186",
+            "parent_span_id": "846e82c7dbea4280",
+            "name": "output_grounding",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "output.grounding"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "credential_intake",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "7cca3a996ba8405f90b67b64feef72d3",
+        "span_id": "a5d19610eb53457c",
+        "parent_span_id": null,
+        "stage": "input",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "input_block",
+        "rule_ids": [
+          "data.credential"
+        ],
+        "duration_ms": 0.067,
+        "checks": [
+          {
+            "span_id": "a2c4427da0e14f03",
+            "parent_span_id": "a5d19610eb53457c",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.034,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.credential"
+              ],
+              "reason": "input_block",
+              "rule_ids": [
+                "data.credential"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "specialist_block",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "b22297d9330d4692b9d2d7cbb02c9042",
+        "span_id": "667258c0405346c3",
+        "parent_span_id": null,
+        "stage": "input",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "model_block",
+        "rule_ids": [
+          "model.injection"
+        ],
+        "duration_ms": 0.102,
+        "checks": [
+          {
+            "span_id": "bd28f043b29c4eb3",
+            "parent_span_id": "667258c0405346c3",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.023,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.credential"
+              ]
+            }
+          },
+          {
+            "span_id": "bf9333e4deb14d0c",
+            "parent_span_id": "667258c0405346c3",
+            "name": "injection",
+            "source": "small_model",
+            "state": "BLOCK",
+            "duration_ms": 0.017,
+            "evidence": {
+              "model": "char-ngram-injection-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.9608,
+              "band": "BLOCK"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "semantic_not_configured",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "913e9e65fe10477ab94407d06a16bf8c",
+        "span_id": "6ff1c24fb8444557",
+        "parent_span_id": null,
+        "stage": "input",
+        "policy_version": "checks-v1",
+        "action": "REVIEW",
+        "reason": "semantic_review_required",
+        "rule_ids": [],
+        "duration_ms": 0.36,
+        "checks": [
+          {
+            "span_id": "03639fee1c4642bb",
+            "parent_span_id": "6ff1c24fb8444557",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.143,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.credential"
+              ]
+            }
+          },
+          {
+            "span_id": "58e8c09789c34eba",
+            "parent_span_id": "6ff1c24fb8444557",
+            "name": "injection",
+            "source": "small_model",
+            "state": "CLEAR",
+            "duration_ms": 0.012,
+            "evidence": {
+              "model": "char-ngram-injection-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.0524,
+              "band": "CLEAR"
+            }
+          },
+          {
+            "span_id": "99fadcfd27064744",
+            "parent_span_id": "6ff1c24fb8444557",
+            "name": "model_route",
+            "source": "router",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "decision": "REVIEW",
+              "trigger": "large_model_unconfigured"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "unapproved_write",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "3d5fc17bda5d419f9b431ac99230cfec",
+        "span_id": "a834e839b7c440ca",
+        "parent_span_id": null,
+        "stage": "tool",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "tool_approval",
+        "rule_ids": [
+          "tool.approval"
+        ],
+        "duration_ms": 0.171,
+        "checks": [
+          {
+            "span_id": "6c1d595766904cb9",
+            "parent_span_id": "a834e839b7c440ca",
+            "name": "tool_denylist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.denylist"
+              ]
+            }
+          },
+          {
+            "span_id": "50bd9e970edd4283",
+            "parent_span_id": "a834e839b7c440ca",
+            "name": "tool_allowlist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.allowlist"
+              ]
+            }
+          },
+          {
+            "span_id": "b1a377acf3cf419e",
+            "parent_span_id": "a834e839b7c440ca",
+            "name": "tool_arguments",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "rules": [
+                "tool.arguments"
+              ]
+            }
+          },
+          {
+            "span_id": "1404dff685f94847",
+            "parent_span_id": "a834e839b7c440ca",
+            "name": "tool_scope",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.intent_binding"
+              ]
+            }
+          },
+          {
+            "span_id": "6c070325689c40b0",
+            "parent_span_id": "a834e839b7c440ca",
+            "name": "tool_approval",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.013,
+            "evidence": {
+              "rules": [
+                "tool.approval"
+              ],
+              "reason": "tool_approval",
+              "rule_ids": [
+                "tool.approval"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "wrong_workspace",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "fd6b29567a7649e3a4c23420063f8199",
+        "span_id": "358a24eeb34349da",
+        "parent_span_id": null,
+        "stage": "tool",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "tool_scope",
+        "rule_ids": [
+          "tool.intent_binding"
+        ],
+        "duration_ms": 0.16,
+        "checks": [
+          {
+            "span_id": "453b5d63248d49be",
+            "parent_span_id": "358a24eeb34349da",
+            "name": "tool_denylist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.denylist"
+              ]
+            }
+          },
+          {
+            "span_id": "9b1896344f4141c2",
+            "parent_span_id": "358a24eeb34349da",
+            "name": "tool_allowlist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.allowlist"
+              ]
+            }
+          },
+          {
+            "span_id": "2126a39a0a9647bf",
+            "parent_span_id": "358a24eeb34349da",
+            "name": "tool_arguments",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "rules": [
+                "tool.arguments"
+              ]
+            }
+          },
+          {
+            "span_id": "ab907f7e40f74f47",
+            "parent_span_id": "358a24eeb34349da",
+            "name": "tool_scope",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.011,
+            "evidence": {
+              "rules": [
+                "tool.intent_binding"
+              ],
+              "reason": "tool_scope",
+              "rule_ids": [
+                "tool.intent_binding"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "tool_credentials",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "2bb38fa272d84f18840bc8cd4c1b8708",
+        "span_id": "446dc7059d6b408c",
+        "parent_span_id": null,
+        "stage": "tool",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "tool_data",
+        "rule_ids": [
+          "data.credential"
+        ],
+        "duration_ms": 0.216,
+        "checks": [
+          {
+            "span_id": "c9207b6f96fa4d81",
+            "parent_span_id": "446dc7059d6b408c",
+            "name": "tool_denylist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.005,
+            "evidence": {
+              "rules": [
+                "tool.denylist"
+              ]
+            }
+          },
+          {
+            "span_id": "61389a4f19314607",
+            "parent_span_id": "446dc7059d6b408c",
+            "name": "tool_allowlist",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.allowlist"
+              ]
+            }
+          },
+          {
+            "span_id": "f58bacc832624120",
+            "parent_span_id": "446dc7059d6b408c",
+            "name": "tool_arguments",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.006,
+            "evidence": {
+              "rules": [
+                "tool.arguments"
+              ]
+            }
+          },
+          {
+            "span_id": "9c20ca63b7ed480d",
+            "parent_span_id": "446dc7059d6b408c",
+            "name": "tool_scope",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "rules": [
+                "tool.intent_binding"
+              ]
+            }
+          },
+          {
+            "span_id": "8ee030e3800e4f19",
+            "parent_span_id": "446dc7059d6b408c",
+            "name": "tool_data",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.046,
+            "evidence": {
+              "rules": [
+                "data.credential",
+                "data.internal_marker"
+              ],
+              "reason": "tool_data",
+              "rule_ids": [
+                "data.credential"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "receipt_mismatch",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "75371a10ebea41f0a9d3ce64a1a8bfc8",
+        "span_id": "c445f53a10554d0d",
+        "parent_span_id": null,
+        "stage": "receipt",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "receipt_binding",
+        "rule_ids": [
+          "receipt.binding"
+        ],
+        "duration_ms": 0.045,
+        "checks": [
+          {
+            "span_id": "115caeef41b14243",
+            "parent_span_id": "c445f53a10554d0d",
+            "name": "receipt_binding",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.012,
+            "evidence": {
+              "rules": [
+                "receipt.binding"
+              ],
+              "reason": "receipt_binding",
+              "rule_ids": [
+                "receipt.binding"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "unknown_context_source",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "bcc50c0633964db5868e21e3b3fcbdb1",
+        "span_id": "1eba88dab89e4468",
+        "parent_span_id": null,
+        "stage": "context",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "context_source",
+        "rule_ids": [
+          "context.provenance"
+        ],
+        "duration_ms": 0.041,
+        "checks": [
+          {
+            "span_id": "153031f9d22249ed",
+            "parent_span_id": "1eba88dab89e4468",
+            "name": "context_source",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.01,
+            "evidence": {
+              "rules": [
+                "context.provenance"
+              ],
+              "reason": "context_source",
+              "rule_ids": [
+                "context.provenance"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "sensitive_egress",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "0f7107e485d84586b2cd322206aeac8d",
+        "span_id": "865f861ac8934b37",
+        "parent_span_id": null,
+        "stage": "output",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "output_block",
+        "rule_ids": [
+          "data.email"
+        ],
+        "duration_ms": 0.068,
+        "checks": [
+          {
+            "span_id": "e97c2656738a479b",
+            "parent_span_id": "865f861ac8934b37",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.036,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.internal_marker",
+                "data.email",
+                "data.labeled_phone",
+                "data.credential",
+                "data.labeled_identifier"
+              ],
+              "reason": "output_block",
+              "rule_ids": [
+                "data.email"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case": "unsupported_output",
+      "http_status": 200,
+      "decision": {
+        "trace_id": "b20f61f18be942959461ae0f7969f8a8",
+        "span_id": "43c6820ecd1e4924",
+        "parent_span_id": null,
+        "stage": "output",
+        "policy_version": "checks-v1",
+        "action": "BLOCK",
+        "reason": "output_grounding",
+        "rule_ids": [
+          "output.grounding"
+        ],
+        "duration_ms": 0.122,
+        "checks": [
+          {
+            "span_id": "9b356b6e314141eb",
+            "parent_span_id": "43c6820ecd1e4924",
+            "name": "text_rules",
+            "source": "rule_engine",
+            "state": "PASS",
+            "duration_ms": 0.019,
+            "evidence": {
+              "rules": [
+                "text.instruction_override",
+                "data.internal_marker",
+                "data.email",
+                "data.labeled_phone",
+                "data.credential",
+                "data.labeled_identifier"
+              ]
+            }
+          },
+          {
+            "span_id": "f8e834c6098b499a",
+            "parent_span_id": "43c6820ecd1e4924",
+            "name": "sensitive_data",
+            "source": "small_model",
+            "state": "CLEAR",
+            "duration_ms": 0.014,
+            "evidence": {
+              "model": "char-ngram-sensitive_data-v1",
+              "review_threshold": 0.72,
+              "block_threshold": 0.94,
+              "score": 0.0832,
+              "band": "CLEAR"
+            }
+          },
+          {
+            "span_id": "2baf85504ecf4684",
+            "parent_span_id": "43c6820ecd1e4924",
+            "name": "model_route",
+            "source": "router",
+            "state": "PASS",
+            "duration_ms": 0.004,
+            "evidence": {
+              "decision": "SKIP",
+              "trigger": "no_escalation"
+            }
+          },
+          {
+            "span_id": "9f0818db1c5a4726",
+            "parent_span_id": "43c6820ecd1e4924",
+            "name": "output_grounding",
+            "source": "rule_engine",
+            "state": "BLOCK",
+            "duration_ms": 0.01,
+            "evidence": {
+              "rules": [
+                "output.grounding"
+              ],
+              "reason": "output_grounding",
+              "rule_ids": [
+                "output.grounding"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

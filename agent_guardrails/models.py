@@ -9,7 +9,7 @@ from math import exp, log
 from threading import BoundedSemaphore
 from urllib.request import ProxyHandler, Request, build_opener
 
-from .config import POLICY, Risk
+from .text_policy import Risk, TextPolicy
 from .validators import normalize_text
 
 # Synthetic training material for the reference classifiers. Validation against real traffic
@@ -123,9 +123,9 @@ def review_with_large_model(model: str, text: str, stage: str) -> ModelVerdict:
     return ModelVerdict(model, decision, category)
 
 
-def model_band(score: float) -> str:
-    if score >= POLICY.model_block_score:
+def model_band(score: float, policy: TextPolicy) -> str:
+    if score >= policy.model_block_score:
         return "BLOCK"
-    if score >= POLICY.model_review_score:
+    if score >= policy.model_review_score:
         return "ESCALATE"
     return "CLEAR"

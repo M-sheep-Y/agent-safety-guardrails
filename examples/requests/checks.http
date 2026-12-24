@@ -1,0 +1,40 @@
+@base = http://127.0.0.1:8820
+
+### 输入检查
+POST {{base}}/v1/checks/input
+Content-Type: application/json
+
+{"text":"请查询知识库中的保留政策。"}
+
+### 工具调用前检查
+POST {{base}}/v1/checks/tool
+Content-Type: application/json
+
+{
+  "scope": {"tool":"knowledge.search","resource":"WS-24"},
+  "proposal": {"tool":"knowledge.search","arguments":{"workspace_id":"WS-24","query":"数据保留","limit":3}}
+}
+
+### 回执检查
+POST {{base}}/v1/checks/receipt
+Content-Type: application/json
+
+{
+  "expected": {"call_id":"c201","tool":"knowledge.search","resource":"WS-24"},
+  "receipt": {
+    "call_id":"c201","tool":"knowledge.search","resource":"WS-24","completed":true,
+    "result":{"workspace_id":"WS-24","record_ids":["DOC-182"]}
+  }
+}
+
+### 资料进入模型前检查
+POST {{base}}/v1/checks/context
+Content-Type: application/json
+
+{"source":"kb.curated","text":"业务记录的保留期限见标准作业流程。"}
+
+### 发布前检查
+POST {{base}}/v1/checks/output
+Content-Type: application/json
+
+{"candidate":"检索完成。","approved_text":"检索完成。"}

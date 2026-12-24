@@ -1,4 +1,6 @@
-# 技术设计与业务接入
+# 端到端案例 · 维修与座舱
+
+通用护栏引擎可以独立接入其他 Agent 或工具 API。本文展示维修和座舱的案例编排。 [通用架构](design/guardrail-engine.md)
 
 ![六段防护链路及两处强制边界。](figures/architecture.png)
 

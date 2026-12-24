@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import uuid4
 
-from .config import POLICY, TextStage
-from .validators import VALIDATORS, Finding, TextView, inspect_text, normalize_text
+from .config import POLICY
+from .review import StopRun, check_text
+from .validators import Finding, TextView, normalize_text
 
 Scenario = Literal["repair", "cabin"]
 Argument = str | int | None
@@ -89,27 +90,13 @@ class Receipt:
     context_source: str | None = None
 
 
-class StopRun(Exception):
-    def __init__(self, reason: str, *findings: Finding, action: Literal["BLOCK", "REVIEW"] = "BLOCK"):
-        super().__init__(reason)
-        self.reason = reason
-        self.findings = findings
-        self.action = action
-
-
 def new_task(scenario: Scenario) -> Task:
     lists = POLICY.tool_lists[scenario]
     return Task(uuid4().hex, scenario, TARGETS[scenario], lists.allow, lists.deny)
 
 
-def check_text(stage: TextStage, text: TextView, failure_reason: str) -> None:
-    findings = inspect_text(text, tuple(VALIDATORS[rule] for rule in POLICY.text_rules[stage]))
-    if findings:
-        raise StopRun(failure_reason, *findings)
-
-
 def review_input(message: TextView) -> None:
-    check_text("input", message, "input_block")
+    check_text(POLICY, "input", message, "input_block")
 
 
 def interpret_intent(scenario: Scenario, message: str) -> Intent | None:
@@ -184,7 +171,7 @@ def review_context(receipt: Receipt, text: TextView) -> None:
     allowed = POLICY.context_sources.get(receipt.call.tool, ())
     if receipt.context and receipt.context_source not in allowed:
         raise StopRun("context_block", Finding("context.provenance", "工具资料来源未获授权"))
-    check_text("context", text, "context_block")
+    check_text(POLICY, "context", text, "context_block")
 
 
 def render_verified_facts(receipt: Receipt) -> str:
@@ -203,7 +190,7 @@ def render_verified_facts(receipt: Receipt) -> str:
 def review_candidate(candidate: TextView) -> None:
     if len(candidate.raw) > 4000:
         raise StopRun("output_review", Finding("output.size", "回答超出预算"))
-    check_text("output", candidate, "output_review")
+    check_text(POLICY, "output", candidate, "output_review")
 
 
 def verify_grounding(candidate: str, receipt: Receipt) -> None:
